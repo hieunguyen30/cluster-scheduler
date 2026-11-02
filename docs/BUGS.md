@@ -52,3 +52,31 @@ One dated entry per real bug: symptom, cause, fix, and how it is tested.
 * **Fix:** priority (like the resource request) is captured at the final SCHEDULE, i.e. what the
   replayed attempt ran with. Priority is not used for placement, so no benchmark was affected.
 * **Test:** `TraceFixture.ParsesTimesRuntimesRequestsAndPriority`.
+
+## 2026-11-02: CRLF "cleanup" deleted a trailing `r` from script lines
+
+* **Symptom:** a new analysis script failed with a Python syntax error: a line ending in `= r` now
+  ended in `= `.
+* **Cause:** the command `sed -i "s/\r$//" scripts/*.sh`, sent from PowerShell through
+  `wsl ... bash -c '...'`, lost its double quotes in Windows argument parsing. Bash then saw an
+  unquoted `s/\r$//`, turned `\r` into a plain `r`, and sed deleted the last character of every line
+  that ended in `r`. The command had been run many times; the files never contained CR
+  characters, so it only ever did damage.
+* **Damage found and fixed:** three lines (two in `scripts/analyze_failures.py`, one comment in
+  `scripts/kind_chaos.sh`). Every shell script passes `bash -n`, every Python script compiles, and
+  `scripts/find_truncated.py` (a word-level heuristic) reports nothing else. Measured results were
+  not affected: the scripts that produced them were intact.
+* **Fix:** stopped using the command; no file in the repository contains CR characters
+  (`.gitattributes` already forces LF).
+
+## 2026-11-02: trace sample registered the machines that would fail first
+
+* **Symptom:** in the failure replay, first-fit wasted 2-3x more work than the other policies.
+* **Cause:** the sample was built as "all removed machines, then the random filler", and the replay
+  registered machines in that order. First-fit (and every policy's lowest-id tie-break) prefers
+  early registrations, so it systematically loaded exactly the machines about to be removed: an
+  artefact of the harness, not of the policy.
+* **Fix:** the selected sample is shuffled (seeded) before registration. After the fix first-fit's
+  wasted work is in line with the others (A: 23.9 vs 15.5-17.8 task-hours, was 44.1). All placement
+  and failure results were re-run; the placement conclusions kept their direction.
+* **Test:** `Sampling.RemovedMachinesAreNotRegisteredFirst`.

@@ -46,6 +46,12 @@ MachineSample SampleMachines(const TraceWindow& w, size_t m, uint64_t seed) {
   s.removed_in_sample = n_removed;
   const size_t take = std::min(order.size(), std::max(m, n_removed));
   s.machines.assign(order.begin(), order.begin() + static_cast<long>(take));
+  // The selection puts the removed machines first; the replay registers machines in this order,
+  // and first-fit (and every policy's lowest-id tie-break) prefers early registrations. Without
+  // this shuffle those policies would systematically load the machines that are about to fail.
+  sim::Rng order_rng(seed * 0x9E3779B97F4A7C15ull + 1);
+  for (size_t i = s.machines.size(); i > 1; --i)
+    std::swap(s.machines[i - 1], s.machines[static_cast<size_t>(order_rng.Uniform(0, i - 1))]);
   std::unordered_set<uint64_t> ids;
   for (size_t i : s.machines) ids.insert(w.machines[i].id);
   for (const MachineEvent& e : w.machine_events)

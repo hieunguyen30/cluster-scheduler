@@ -179,28 +179,34 @@ so each replay uses a sample of M machines.
    0.46 / 0.68 / 0.63 in A / B / C: much of a window's work runs past the window's end and
    arrivals are bursty, so offered load overstates in-window load.
 2. **Second attempt (rejected): calibrate to 80% measured utilization.** This picked M = 44 (A)
-   and M = 13 (B: only the removed machines) with median waits of 3-5 hours. The sweep below shows
-   why: with a strict FIFO queue, head-of-line blocking caps in-window utilization at about 0.73
-   (A) and 0.75 (B) however overloaded the cluster is, so pushing for 80% only grows the queue.
+   and M = 13 (B: only the removed machines) with median waits of 3-5 hours (measured before the
+   registration-order fix in BUGS.md, which shifts these points slightly). The sweep below shows
+   why. In B, 80% is never reached: even with 20 machines the bottleneck stays at 0.74, because
+   with a strict FIFO queue a blocked head task leaves capacity idle however long the queue is.
+   In A, 80% is only reached at M of about 40 (memory-bound), where the median wait is 3.4 hours
+   and the 83.5-minute window takes 15 hours to drain.
 3. **Chosen: the largest M at which first-fit still reaches 70% utilization of the bottleneck
    resource** (the least overloaded point inside the requested 70-90% band), found by bisection
    per window and per seed. First-fit is used for calibration, not best-fit, so the policy under
    test does not choose its own operating point. The same M is then used for all four policies.
 
-Sweep with first-fit, seed 1 (`scripts/trace_sweep.sh`, excerpt; bottleneck in bold):
+Sweep with first-fit, seed 1 (`scripts/trace_sweep.sh`, full output in `results/trace_sweep.txt`;
+bottleneck in bold):
 
 | Window | M | CPU util | memory util | wait p50 (s) | wait p95 (s) |
 |---|---|---|---|---|---|
-| A | 50 | **0.728** | 0.724 | 10,308 | 34,489 |
-| A | 80 | **0.698** | 0.606 | 2,833 | 20,209 |
-| A | 150 | **0.623** | 0.482 | 796 | 9,362 |
-| A | 300 | **0.539** | 0.361 | 0 | 2,132 |
-| B | 50 | **0.742** | 0.669 | 4,763 | 6,026 |
-| B | 100 | 0.675 | **0.707** | 1,143 | 1,677 |
-| B | 150 | 0.524 | **0.536** | 142 | 674 |
-| C | 100 | **0.899** | 0.554 | 1,843 | 4,495 |
-| C | 150 | **0.828** | 0.503 | 61 | 1,399 |
-| C | 200 | **0.643** | 0.389 | 0 | 176 |
+| A | 20 | 0.645 | **0.918** | 30,871 | 92,419 |
+| A | 40 | 0.710 | **0.824** | 12,407 | 44,483 |
+| A | 80 | **0.692** | 0.603 | 2,834 | 20,243 |
+| A | 150 | **0.623** | 0.482 | 795 | 9,289 |
+| A | 300 | **0.544** | 0.362 | 0 | 2,074 |
+| B | 20 | **0.740** | 0.708 | 13,298 | 19,502 |
+| B | 50 | **0.742** | 0.670 | 4,752 | 6,006 |
+| B | 100 | 0.682 | **0.715** | 1,097 | 1,649 |
+| B | 150 | 0.524 | **0.536** | 136 | 659 |
+| C | 100 | **0.900** | 0.554 | 1,843 | 4,502 |
+| C | 150 | **0.826** | 0.502 | 80 | 1,404 |
+| C | 200 | **0.643** | 0.389 | 0 | 231 |
 
 Because the chosen points are heavily loaded in A and B, a sensitivity run at fixed lighter M is
 reported too (BENCHMARKS.md); the conclusion depends on it.
@@ -213,8 +219,8 @@ that first appear mid-window are not used as filler.
 
 Removals that hit the sample: all of them, **A 14 REMOVE events on 13 machines, B 13 on 13,
 C 19 on 18**. This raises the failure rate far above the real cluster's: in window A, 13 of
-12,476 machines (0.10%) were removed in the real cluster, but 13 of 96 (13.5%) in the seed-1
-sample, about 130 times more. The ratios for B and C are about 110x (13/114) and 70x (18/185).
+12,476 machines (0.10%) were removed in the real cluster, but 13 of 94 (13.8%) in the seed-1
+sample, about 130 times more. The ratios for B and C are about 160x (13/79) and 70x (18/185).
 Placement results (Phase 2) run with failures off, so this only affects Phase 3.
 
 ### 3.4 Findings and a hypothesis (not yet tested)
@@ -230,6 +236,67 @@ metric (free CPU on memory-exhausted machines and the reverse). The aggregate fr
 does not help: it read 1.000 for every policy, because with ~100 machines the head task always fits
 in the aggregate free capacity.
 
-## 4. Failure recovery on real events (TODO, Phase 3)
+## 4. Failure recovery on real events
+
+### 4.1 How recovery works
+
+* **State persistence.** Every state change (submit, assign, finish, lost, cancel, register) is a
+  record appended to a write-ahead log and fsynced *before* it is applied in memory or
+  acknowledged. After a control-plane crash the log is replayed through the same apply function, so
+  the rebuilt state equals the state before the crash. Workers are then marked "unknown" and must
+  re-register, reporting what they still run.
+* **Failure detection.** Every worker heartbeats every 1 s. After 3 s of silence it is SUSPECT
+  (keeps its jobs, gets no new ones); after 5 s it is DEAD. The detector also measures its own
+  lateness and credits time when the control plane itself was stalled (docs/BUGS.md, 2026-10-12).
+* **Recovery.** Declaring a worker DEAD writes one LOST record per job it held (one atomic batch).
+  Each lost job goes back to the *front* of the FIFO queue with its attempt count incremented, or
+  to FAILED once attempts are exhausted (10 in the trace replay; never reached).
+* **Deduplicating reruns.** Two fences: every registration gets a new *epoch* (a worker that comes
+  back must re-register; its stale heartbeats are rejected), and every assignment gets a new
+  *generation*. A completion is committed only if it names the job's current generation and the
+  worker it is assigned to, so a late result from a killed or superseded attempt is ignored. The
+  design is at-least-once *execution* (a job can run twice if a worker is only partitioned) with
+  exactly one *committed* completion.
+
+### 4.2 Mapping the trace's events onto it
+
+| Trace event (sampled machine) | Replay |
+|---|---|
+| REMOVE inside the window | the machine stops heartbeating; its running attempts die (their completions are dropped). The detector declares it DEAD by the normal thresholds |
+| ADD after a REMOVE (up to the end of the finish part) | the machine re-registers with nothing running: a new epoch; anything still assigned to it is LOST at registration (if it was not yet declared DEAD) |
+| UPDATE (capacity change) | ignored, counted (1 per window) |
+
+Placements made onto a removed machine before it is detected are lost too (the trace replay
+counts them as "attempts placed on a dead machine").
+
+**Timeouts and compression.** Heartbeat/SUSPECT/DEAD are real-system settings (1 s / 3 s / 5 s) in
+replay time. Replaying the trace compressed by F means that, measured in trace time, detection is
+F times slower: with F = 60, a removal is detected about 4.6 min of trace time later. Recovery
+time is therefore mostly a property of these settings, not of the policy, and is reported that
+way (BENCHMARKS section 2).
+
+### 4.3 What is measured, and how
+
+| Metric | Definition |
+|---|---|
+| running attempts killed | attempts running on a machine at the moment it was removed |
+| attempts on a dead machine | placements onto a removed but not yet detected machine |
+| jobs rerun | jobs with more than one attempt |
+| wasted partial work | sum over killed attempts of (removal time - attempt start); also weighted by the normalized CPU request |
+| extra queue wait | sum over reruns of (requeue time - next placement time) |
+| recovery time | per lost attempt, from the moment its work died to the moment it runs again |
+| exactly once | FINISH records committed to the journal, counted per job; must be exactly 1 for every completed job |
+
+`RandomFailuresNeverProduceTwoCompletions` (10 seeds of random removals and re-adds) and the
+real-trace runs both check that no job ever commits two FINISH records.
+
+### 4.4 Bias and limits
+
+* Every removal is treated as a crash, although some were probably maintenance.
+* The sample contains every removed machine, so failures are 70-160 times more frequent than in
+  the real cluster (section 3.3); the absolute counts are large for that reason.
+* The replay exercises the failure *logic* in `ClusterState`, not the gRPC transport or WAL disk
+  I/O; those were tested on real processes earlier (worker kills, frozen agents, control-plane
+  `kill -9`, black-holed connections).
 
 ## 5. System overview and decisions (TODO, Phase 4)

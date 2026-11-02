@@ -79,9 +79,10 @@ int main(int argc, char** argv) {
   //                        least overloaded cluster) at which --calibrate-policy (default
   //                        first-fit, deliberately not the policy under test) still reaches a
   //                        bottleneck-resource in-window utilization >= U. Failures off.
-  //                        Why not "hit 80%": under strict FIFO, head-of-line blocking caps
-  //                        in-window utilization (~0.73 / 0.75 in windows A / B) even when the
-  //                        queue never drains, so a higher target only buys a runaway queue.
+  //                        Why not "hit 80%": under strict FIFO, head-of-line blocking leaves
+  //                        capacity idle however long the queue is; window B never reaches 0.75
+  //                        and window A only reaches 0.8 with multi-hour median waits
+  //                        (docs/DESIGN.md section 3.2).
   size_t m = static_cast<size_t>(f.Int("machines", 0));
   const double target = f.Double("target-load", 0);
   const double target_util = f.Double("target-util", 0.70);
@@ -212,14 +213,15 @@ int main(int argc, char** argv) {
                     "on_dead_machine=%zu wasted_task_s=%.0f wasted_cpu_s=%.1f extra_wait_s=%.0f "
                     "detect_mean_real_s=%.2f detect_max_real_s=%.2f recover_mean_real_s=%.2f "
                     "recover_max_real_s=%.2f jobs_one_finish=%zu jobs_multi_finish=%zu "
-                    "dropped_completions=%zu false_dead=%zu",
+                    "dropped_completions=%zu false_dead=%zu declared_dead=%zu recoveries=%zu",
                     r.removals_applied, r.readds_applied, r.lost_attempts, r.jobs_rerun,
                     r.killed_attempts, r.attempts_on_dead_machine,
                     r.wasted_task_seconds * compression, r.wasted_cpu_seconds * compression,
                     r.extra_queue_wait_seconds * compression, Mean(r.detection_delays) / 1e6,
                     Max(r.detection_delays) / 1e6, Mean(r.recovery_times) / 1e6,
                     Max(r.recovery_times) / 1e6, r.jobs_with_one_finish,
-                    r.jobs_with_multiple_finish, r.completions_dropped, r.false_dead);
+                    r.jobs_with_multiple_finish, r.completions_dropped, r.false_dead,
+                    r.workers_declared_dead, r.recovery_times.size());
       out += fl;
     }
     std::printf("%s\n", out.c_str());

@@ -3,7 +3,7 @@
 #   1. 9 workers, 36 jobs (each sleeps ~4s and appends its index to a file ON ITS WORKER'S DISK
 #      is not shared, so we count completions via control-plane state instead)
 #   2. delete a worker pod that is running jobs        -> jobs must be rescheduled
-#   3. delete the control-plane pod mid-run            -> WAL replay on the PVC, workers re-registe
+#   3. delete the control-plane pod mid-run            -> WAL replay on the PVC, workers re-register
 #   4. every job must end SUCCEEDED
 # Usage: scripts/kind_chaos.sh
 set -euo pipefail

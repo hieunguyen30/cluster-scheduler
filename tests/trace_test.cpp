@@ -348,3 +348,69 @@ TEST(RealTrace, WindowARemovalCountMatchesIndependentScan) {
 }
 
 }  // namespace
+
+namespace {
+
+// Regression: removed machines must not all be registered first (see docs/BUGS.md).
+TEST(Sampling, RemovedMachinesAreNotRegisteredFirst) {
+  using namespace kestrel::trace;
+  TraceWindow w;
+  w.start = 0;
+  w.end = 100;
+  for (uint64_t id = 1; id <= 200; ++id) {
+    TraceMachine m;
+    m.id = id;
+    m.capacity = {500000, 500000};
+    m.alive_at_start = true;
+    w.machines.push_back(m);
+  }
+  for (uint64_t id = 1; id <= 20; ++id) {  // machines 1..20 are removed in the window
+    MachineEvent e;
+    e.time = 50;
+    e.machine = id;
+    e.type = MachineEvent::REMOVE;
+    w.machine_events.push_back(e);
+  }
+  MachineSample s = SampleMachines(w, 100, 3);
+  ASSERT_EQ(s.machines.size(), 100u);
+  EXPECT_EQ(s.removed_in_sample, 20u);
+  size_t removed_in_first_20 = 0;
+  for (size_t k = 0; k < 20; ++k) removed_in_first_20 += w.machines[s.machines[k]].id <= 20;
+  EXPECT_LT(removed_in_first_20, 15u);  // ~4 expected for a random order; 20 before the fix
+  size_t removed_total = 0;
+  for (size_t i : s.machines) removed_total += w.machines[i].id <= 20;
+  EXPECT_EQ(removed_total, 20u);  // still all included
+}
+
+}  // namespace
+
+namespace {
+
+// End to end on the real trace (skipped without data/): window A with its real machine removals,
+// best-fit, a fixed sample. Every job completes and commits exactly one FINISH.
+TEST(RealTrace, WindowAWithRealRemovalsCompletesEveryJobExactlyOnce) {
+  using namespace kestrel::trace;
+  GoogleWindowConfig c;
+  c.data_dir = KESTREL_TRACE_DIR;
+  ASSERT_TRUE(GoogleWindowPreset("A", &c));
+  FILE* probe = std::fopen((c.data_dir + "/machine_events/part-00000-of-00001.csv.gz").c_str(), "rb");
+  if (probe == nullptr) GTEST_SKIP() << "trace not downloaded into " << c.data_dir;
+  std::fclose(probe);
+  auto r = GoogleTraceSource(c).Load();
+  ASSERT_TRUE(r.ok());
+  MachineSample s = SampleMachines(r.value(), 100, 1);
+  BuildStats bs;
+  kestrel::sim::ReplayInput in = BuildReplayInput(r.value(), s, 60.0, &bs);
+  kestrel::sim::ReplayOptions o;
+  o.policy = "best-fit";
+  o.failures.enabled = true;
+  kestrel::sim::ReplayResult res = kestrel::sim::RunReplay(in, o);
+  EXPECT_EQ(res.removals_applied, 14u);
+  EXPECT_GT(res.lost_attempts, 0u);
+  EXPECT_EQ(res.completed, in.jobs.size());
+  EXPECT_EQ(res.jobs_with_one_finish, in.jobs.size());
+  EXPECT_EQ(res.jobs_with_multiple_finish, 0u);
+  EXPECT_EQ(res.false_dead, 0u);
+}
+
+}  // namespace
