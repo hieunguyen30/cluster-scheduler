@@ -71,6 +71,10 @@ struct ReplayResult {
   double cpu_util_window = 0, mem_util_window = 0;
   double cpu_util_busy = 0, mem_util_busy = 0;  // only while the pending queue is non-empty
   double busy_fraction = 0;                      // of the window
+  // Fragmentation: share of busy time in which the queue head fits in the AGGREGATE free capacity
+  // of up machines but on no single machine (head-of-line blocked by fragmentation, not by
+  // lack of capacity). Head only: jobs behind it are not examined.
+  double frag_fraction_busy = 0;
   // Queue wait: submit -> first assignment.
   TimeUs wait_p50 = 0, wait_p95 = 0, wait_p99 = 0;
   double wait_mean = 0;

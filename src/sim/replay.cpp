@@ -134,7 +134,7 @@ ReplayResult RunReplay(const ReplayInput& in, const ReplayOptions& opt) {
   TimeUs last_completion = first_submit;
   double cpu_num = 0, cpu_den = 0, mem_num = 0, mem_den = 0;
   double cpu_num_b = 0, cpu_den_b = 0, mem_num_b = 0, mem_den_b = 0;
-  TimeUs busy = 0;
+  TimeUs busy = 0, frag = 0;
   size_t undetected = 0;
 
   // Integrates the (constant) allocation over [prev, upto) restricted to the reporting window.
@@ -143,6 +143,7 @@ ReplayResult RunReplay(const ReplayInput& in, const ReplayOptions& opt) {
     if (hi > lo) {
       const double dt = static_cast<double>(hi - lo);
       double ac = 0, am = 0, cc = 0, cm = 0;
+      Resources free_up;
       for (size_t i = 0; i < mr.size(); ++i) {
         if (!mr[i].registered || mr[i].removed) continue;
         const Worker* w = state.FindWorker(mr[i].worker);
@@ -150,10 +151,12 @@ ReplayResult RunReplay(const ReplayInput& in, const ReplayOptions& opt) {
         am += static_cast<double>(w->allocated.mem_mib);
         cc += static_cast<double>(w->capacity.cpu_millis);
         cm += static_cast<double>(w->capacity.mem_mib);
+        if (w->status == WorkerStatus::ALIVE) free_up += w->Free();
       }
       cpu_num += ac * dt; cpu_den += cc * dt; mem_num += am * dt; mem_den += cm * dt;
-      if (!state.Pending().empty()) {
+      if (auto head = state.PendingHead()) {
         busy += hi - lo;
+        if (state.FindJob(*head)->spec.request.FitsIn(free_up)) frag += hi - lo;
         cpu_num_b += ac * dt; cpu_den_b += cc * dt; mem_num_b += am * dt; mem_den_b += cm * dt;
       }
     }
@@ -329,6 +332,7 @@ ReplayResult RunReplay(const ReplayInput& in, const ReplayOptions& opt) {
   if (mem_den > 0) res.mem_util_window = mem_num / mem_den;
   if (cpu_den_b > 0) res.cpu_util_busy = cpu_num_b / cpu_den_b;
   if (mem_den_b > 0) res.mem_util_busy = mem_num_b / mem_den_b;
+  if (busy > 0) res.frag_fraction_busy = static_cast<double>(frag) / static_cast<double>(busy);
   if (in.window_end > in.window_start)
     res.busy_fraction = static_cast<double>(busy) / static_cast<double>(in.window_end - in.window_start);
   res.wait_p50 = Percentile(waits, 0.50);

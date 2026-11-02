@@ -8,6 +8,7 @@
 // Queue waits and makespan are in TRACE seconds. Failure detection/recovery times are printed in
 // trace seconds and in replay seconds (the time a real deployment replaying at --compression
 // would see; the heartbeat settings are in replay time).
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -71,9 +72,55 @@ int main(int argc, char** argv) {
   const trace::TraceWindow& w = loaded.value();
   const trace::LoadStats& ls = w.stats;
 
+  // Machine count M. Three ways, in priority order:
+  //  --machines M          fixed
+  //  --target-load L       smallest M whose OFFERED load <= L (arithmetic, no replay)
+  //  --target-util U       (default 0.70) calibrate on MEASURED utilization: the LARGEST M (the
+  //                        least overloaded cluster) at which --calibrate-policy (default
+  //                        first-fit, deliberately not the policy under test) still reaches a
+  //                        bottleneck-resource in-window utilization >= U. Failures off.
+  //                        Why not "hit 80%": under strict FIFO, head-of-line blocking caps
+  //                        in-window utilization (~0.73 / 0.75 in windows A / B) even when the
+  //                        queue never drains, so a higher target only buys a runaway queue.
   size_t m = static_cast<size_t>(f.Int("machines", 0));
-  const double target = f.Double("target-load", 0.85);
-  if (m == 0) m = trace::ChooseMachineCount(w, target, seed);
+  const double target = f.Double("target-load", 0);
+  const double target_util = f.Double("target-util", 0.70);
+  const std::string calib_policy = f.Str("calibrate-policy", "first-fit");
+  std::string m_how = "fixed";
+  std::vector<std::pair<size_t, double>> probes;
+  auto bottleneck_util = [&](size_t mm) {
+    trace::MachineSample s = trace::SampleMachines(w, mm, seed);
+    sim::ReplayInput in = trace::BuildReplayInput(w, s, compression, nullptr);
+    sim::ReplayOptions o;
+    o.policy = calib_policy;
+    sim::ReplayResult r = sim::RunReplay(in, o);
+    const double u = std::max(r.cpu_util_window, r.mem_util_window);
+    probes.push_back({s.machines.size(), u});
+    return u;
+  };
+  if (m == 0 && target > 0) {
+    m = trace::ChooseMachineCount(w, target, seed);
+    m_how = "offered-load";
+  } else if (m == 0) {
+    // On the lightly loaded side utilization falls as M grows. Invariant: util(lo) >= U (lo =
+    // only the removed machines: overloaded) and util(hi) < U (hi: offered load 0.3, doubled
+    // until light enough). Bisect for the crossing and keep the largest M still >= U.
+    size_t lo = trace::SampleMachines(w, 0, seed).machines.size();
+    size_t hi = std::max(lo + 1, trace::ChooseMachineCount(w, 0.3, seed));
+    if (bottleneck_util(lo) < target_util) {
+      m = lo;  // the target is unreachable even at the smallest sample; reported below
+      m_how = "unreachable-target";
+    } else {
+      while (bottleneck_util(hi) >= target_util) hi *= 2;
+      while (hi - lo > 1) {
+        size_t mid = lo + (hi - lo) / 2;
+        if (bottleneck_util(mid) >= target_util) lo = mid;
+        else hi = mid;
+      }
+      m = lo;
+      m_how = "calibrated(" + calib_policy + ")";
+    }
+  }
   trace::MachineSample sample = trace::SampleMachines(w, m, seed);
   trace::BuildStats bs;
   sim::ReplayInput input = trace::BuildReplayInput(w, sample, compression, &bs);
@@ -96,12 +143,16 @@ int main(int argc, char** argv) {
               (unsigned long long)ls.clamped_zero_cpu, (unsigned long long)ls.clamped_zero_mem,
               (unsigned long long)ls.kept_with_synthesized_event,
               (unsigned long long)ls.task_event_rows);
+  std::printf("# M chosen by %s (target_util=%.2f target_load=%.2f); calibration probes M:util =",
+              m_how.c_str(), target_util, target);
+  for (auto& [pm, pu] : probes) std::printf(" %zu:%.3f", pm, pu);
+  std::printf("\n");
   std::printf("# machines: known=%zu alive_at_start=%llu without_capacity=%llu | sample M=%zu "
-              "(target_load=%.2f offered_load=%.3f seed=%llu) removed_in_window=%zu "
+              "(offered_load=%.3f seed=%llu) removed_in_window=%zu "
               "removed_in_sample=%zu remove_events_in_sample=%zu readd_events=%zu "
               "update_events_ignored=%zu\n",
               w.machines.size(), (unsigned long long)ls.machines_alive_at_start,
-              (unsigned long long)ls.machines_without_capacity, sample.machines.size(), target,
+              (unsigned long long)ls.machines_without_capacity, sample.machines.size(),
               trace::OfferedLoad(w, sample), (unsigned long long)seed, sample.removed_in_window,
               sample.removed_in_sample, sample.remove_events_in_sample, bs.readd_events,
               bs.update_events_ignored);
@@ -147,12 +198,12 @@ int main(int argc, char** argv) {
                   "RESULT window=%s policy=%s failures=%s machines=%zu jobs=%zu completed=%zu "
                   "stranded=%zu failed=%zu wait_p50_s=%.1f wait_p95_s=%.1f wait_p99_s=%.1f "
                   "wait_mean_s=%.1f cpu_util=%.4f mem_util=%.4f cpu_util_busy=%.4f "
-                  "busy_fraction=%.4f makespan_s=%.0f",
+                  "busy_fraction=%.4f frag_busy=%.4f makespan_s=%.0f",
                   window.c_str(), r.policy.c_str(), failures ? "on" : "off",
                   input.machines.size(), r.jobs, r.completed, r.stranded, r.failed,
                   r.wait_p50 * to_trace_s, r.wait_p95 * to_trace_s, r.wait_p99 * to_trace_s,
                   r.wait_mean * to_trace_s, r.cpu_util_window, r.mem_util_window,
-                  r.cpu_util_busy, r.busy_fraction, r.makespan * to_trace_s);
+                  r.cpu_util_busy, r.busy_fraction, r.frag_fraction_busy, r.makespan * to_trace_s);
     std::string out = line;
     if (failures) {
       char fl[1024];

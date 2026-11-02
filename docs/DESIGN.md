@@ -155,7 +155,80 @@ tasks were still running ~167 minutes later and are absent from the replay.
 Known residual: a task submitted two or more parts before the window that is resubmitted inside
 it would pass rule 1; only the immediately preceding part is checked.
 
-## 3. Placement benchmark (TODO, Phase 2)
+## 3. Placement benchmark
+
+### 3.1 Policies
+
+All four see the same FIFO queue and only choose *where* the head job goes; only ALIVE machines
+with room for the request are candidates.
+
+| Policy | Choice among machines that fit | Ties |
+|---|---|---|
+| round-robin | first fit at or after a rotating cursor | cursor order |
+| first-fit | first in registration order | n/a |
+| least-loaded | lowest current dominant share, max(cpu_alloc/cpu_cap, mem_alloc/mem_cap) | lowest id |
+| best-fit (mine) | lowest normalized leftover after placement, leftover_cpu/cpu_cap + leftover_mem/mem_cap | lowest id |
+
+### 3.2 How M (machines in the sample) was chosen
+
+A few thousand short tasks on all ~12,500 machines would leave every policy idle and identical,
+so each replay uses a sample of M machines.
+
+1. **First attempt (rejected): offered load.** Choosing M so that
+   sum(request x runtime) / (window x capacity) = 0.85 gave a *measured* utilization of only
+   0.46 / 0.68 / 0.63 in A / B / C: much of a window's work runs past the window's end and
+   arrivals are bursty, so offered load overstates in-window load.
+2. **Second attempt (rejected): calibrate to 80% measured utilization.** This picked M = 44 (A)
+   and M = 13 (B: only the removed machines) with median waits of 3-5 hours. The sweep below shows
+   why: with a strict FIFO queue, head-of-line blocking caps in-window utilization at about 0.73
+   (A) and 0.75 (B) however overloaded the cluster is, so pushing for 80% only grows the queue.
+3. **Chosen: the largest M at which first-fit still reaches 70% utilization of the bottleneck
+   resource** (the least overloaded point inside the requested 70-90% band), found by bisection
+   per window and per seed. First-fit is used for calibration, not best-fit, so the policy under
+   test does not choose its own operating point. The same M is then used for all four policies.
+
+Sweep with first-fit, seed 1 (`scripts/trace_sweep.sh`, excerpt; bottleneck in bold):
+
+| Window | M | CPU util | memory util | wait p50 (s) | wait p95 (s) |
+|---|---|---|---|---|---|
+| A | 50 | **0.728** | 0.724 | 10,308 | 34,489 |
+| A | 80 | **0.698** | 0.606 | 2,833 | 20,209 |
+| A | 150 | **0.623** | 0.482 | 796 | 9,362 |
+| A | 300 | **0.539** | 0.361 | 0 | 2,132 |
+| B | 50 | **0.742** | 0.669 | 4,763 | 6,026 |
+| B | 100 | 0.675 | **0.707** | 1,143 | 1,677 |
+| B | 150 | 0.524 | **0.536** | 142 | 674 |
+| C | 100 | **0.899** | 0.554 | 1,843 | 4,495 |
+| C | 150 | **0.828** | 0.503 | 61 | 1,399 |
+| C | 200 | **0.643** | 0.389 | 0 | 176 |
+
+Because the chosen points are heavily loaded in A and B, a sensitivity run at fixed lighter M is
+reported too (BENCHMARKS.md); the conclusion depends on it.
+
+### 3.3 Sampling and the failure-rate bias
+
+Every machine REMOVEd during the window is in the sample (so Phase 3 sees all real removals); the
+rest are drawn uniformly, with a seeded shuffle, from machines up at the window start. Machines
+that first appear mid-window are not used as filler.
+
+Removals that hit the sample: all of them, **A 14 REMOVE events on 13 machines, B 13 on 13,
+C 19 on 18**. This raises the failure rate far above the real cluster's: in window A, 13 of
+12,476 machines (0.10%) were removed in the real cluster, but 13 of 96 (13.5%) in the seed-1
+sample, about 130 times more. The ratios for B and C are about 110x (13/114) and 70x (18/185).
+Placement results (Phase 2) run with failures off, so this only affects Phase 3.
+
+### 3.4 Findings and a hypothesis (not yet tested)
+
+Measured (BENCHMARKS.md): best-fit does not win on this trace. It is worst in window B (memory is
+the bottleneck there) at every loaded setting, slightly worse in A, and best on tail wait in C at
+one load only.
+
+Hypothesis, **not measured**: under memory pressure, best-fit concentrates tasks so machines run
+out of one resource while the other is left over; strict FIFO then waits for a single machine with
+both, whereas spreading keeps per-machine headroom balanced. Testing it needs a stranded-capacity
+metric (free CPU on memory-exhausted machines and the reverse). The aggregate fragmentation metric
+does not help: it read 1.000 for every policy, because with ~100 machines the head task always fits
+in the aggregate free capacity.
 
 ## 4. Failure recovery on real events (TODO, Phase 3)
 

@@ -57,6 +57,19 @@ TEST(Replay, UtilizationOnlyCountsTheReportingWindow) {
   EXPECT_NEAR(r.cpu_util_window, 0.25, 1e-9);
 }
 
+// Two 1000-CPU machines; 600 and 600 land on different machines (first-fit), then 800 fits on
+// neither although 800 is free in aggregate: the whole 10 s wait is fragmentation.
+TEST(Replay, HeadBlockedByFragmentationIsMeasured) {
+  ReplayInput in;
+  in.machines = {M("a", 1000), M("b", 1000)};
+  in.jobs = {J(0, 10 * S, 600), J(0, 10 * S, 600), J(0, 5 * S, 800)};
+  in.window_end = 15 * S;
+  ReplayResult r = RunReplay(in, Opts("first-fit"));
+  EXPECT_NEAR(r.frag_fraction_busy, 1.0, 1e-9);
+  EXPECT_NEAR(r.busy_fraction, 10.0 / 15.0, 1e-9);
+  EXPECT_EQ(r.wait_p95, 10 * S);
+}
+
 TEST(Replay, MachinesJoiningLaterOnlyCountOnceUp) {
   ReplayInput in;
   in.machines = {M("a", 1000), M("b", 1000)};

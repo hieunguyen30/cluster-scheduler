@@ -46,6 +46,17 @@ class FirstFitPolicy : public PlacementPolicy {
                                  std::span<const Worker> workers) override;
 };
 
+// Spreading baseline: among workers that fit, the one whose current load is lowest, where
+// load = max(allocated_cpu / capacity_cpu, allocated_mem / capacity_mem) (the dominant share).
+// Ties go to the lowest worker id.
+class LeastLoadedPolicy : public PlacementPolicy {
+ public:
+  const char* Name() const override { return "least-loaded"; }
+  std::optional<WorkerId> Select(const Resources& request,
+                                 std::span<const Worker> workers) override;
+  static double Load(const Worker& w);
+};
+
 // Among workers that fit, the one left with the least free capacity after placement.
 // Score = leftover_cpu/capacity_cpu + leftover_mem/capacity_mem, each normalised by that
 // worker's own capacity so differently sized workers are comparable. Equal CPU/memory weight
@@ -58,7 +69,8 @@ class BestFitPolicy : public PlacementPolicy {
   static double Score(const Worker& w, const Resources& request);
 };
 
-// "round-robin" | "first-fit" | "best-fit" (also rr / ff / bf). nullptr if unknown.
+// "round-robin" | "first-fit" | "best-fit" | "least-loaded" (also rr / ff / bf / ll).
+// nullptr if unknown.
 std::unique_ptr<PlacementPolicy> MakePolicy(std::string_view name);
 
 }  // namespace kestrel
