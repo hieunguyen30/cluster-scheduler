@@ -11,3 +11,7 @@ data/
 /DESIGN.md
 /DECISIONS.md
 /INTERVIEW_PREP.md
+
+# Python bytecode
+__pycache__/
+*.pyc
