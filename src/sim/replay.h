@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "core/scheduler.h"
 #include "core/types.h"
 
 namespace csched::sim {
@@ -58,6 +59,7 @@ struct FailureModel {
 
 struct ReplayOptions {
   std::string policy = "best-fit";
+  SchedulerOptions scheduler;  // backfill and heartbeat-freshness settings
   FailureModel failures;
   int max_attempts = 10;  // per job; only machine losses consume attempts
   bool check_invariants = false;
@@ -76,7 +78,7 @@ struct ReplayResult {
   // lack of capacity). Head only: jobs behind it are not examined.
   double frag_fraction_busy = 0;
   // Queue wait: submit -> first assignment.
-  TimeUs wait_p50 = 0, wait_p95 = 0, wait_p99 = 0;
+  TimeUs wait_p50 = 0, wait_p95 = 0, wait_p99 = 0, wait_max = 0;
   double wait_mean = 0;
   size_t max_queue_depth = 0;
 

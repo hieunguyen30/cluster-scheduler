@@ -72,7 +72,10 @@ ReplayResult RunReplay(const ReplayInput& in, const ReplayOptions& opt) {
 
   CountingJournal journal;
   ClusterState state(&journal);
-  Scheduler scheduler(std::move(policy));
+  SchedulerOptions sopt = opt.scheduler;
+  // Without the failure model nothing heartbeats, so every machine would look stale.
+  if (!fm.enabled) sopt.fresh_heartbeat = 0;
+  Scheduler scheduler(std::move(policy), sopt);
   std::vector<MachineRun> mr(in.machines.size());
   std::unordered_map<WorkerId, size_t> machine_of;
   std::vector<size_t> job_index;  // JobId - 1 -> index into in.jobs
@@ -338,6 +341,7 @@ ReplayResult RunReplay(const ReplayInput& in, const ReplayOptions& opt) {
   res.wait_p50 = Percentile(waits, 0.50);
   res.wait_p95 = Percentile(waits, 0.95);
   res.wait_p99 = Percentile(waits, 0.99);
+  for (TimeUs w : waits) res.wait_max = std::max(res.wait_max, w);
   if (!waits.empty()) res.wait_mean = wait_sum / static_cast<double>(waits.size());
   return res;
 }

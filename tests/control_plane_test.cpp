@@ -109,4 +109,27 @@ TEST(CreditSilence, DeadWorkersAreNotResurrected) {
   EXPECT_EQ(st.FindWorker(a)->last_heartbeat, 0);
 }
 
+// The live control plane runs the same backfill: a small job behind a blocked head is assigned,
+// but not on the machine reserved for the head.
+TEST(ControlPlaneBackfill, SmallJobRunsBehindABlockedHead) {
+  ControlPlaneConfig c;  // default timeouts: no heartbeats are sent here
+  c.scheduler.backfill = Backfill::RESERVE;
+  ControlPlane cp(c);
+  cp.Start();
+  ASSERT_TRUE(cp.Register("w1", {1000, 1000}, {}, {}).ok());
+  ASSERT_TRUE(cp.Register("w2", {1000, 1000}, {}, {}).ok());
+  const JobId fill = cp.SubmitJob(Spec(700, 700)).value();  // w1
+  ASSERT_TRUE(cp.SubmitJob(Spec(600, 600)).ok());            // w2, which the head then reserves
+  const JobId head = cp.SubmitJob(Spec(800, 800)).value();
+  const JobId small = cp.SubmitJob(Spec(200, 200)).value();
+  ASSERT_TRUE(WaitFor([&] { return cp.GetJob(small).value().state == JobState::SCHEDULED; },
+                      std::chrono::seconds(5)));
+  EXPECT_EQ(cp.GetJob(fill).value().state, JobState::SCHEDULED);
+  EXPECT_EQ(cp.GetJob(head).value().state, JobState::PENDING);
+  std::string where;
+  ASSERT_TRUE(cp.GetJob(small, &where).ok());
+  EXPECT_EQ(where, "w1");  // not on the reserved w2
+  cp.Stop();
+}
+
 }  // namespace

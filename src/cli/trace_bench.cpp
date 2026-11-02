@@ -2,7 +2,11 @@
 //
 //   trace_bench --data data --window A [--policies best-fit,first-fit,...] [--machines M |
 //               --target-load 0.85] [--seed 1] [--compression 60] [--failures off|on]
+//               [--backfill none,reserve,greedy] [--backfill-depth N] [--fresh-heartbeat-ms 1500]
 //               [--csv out.csv] [--check]
+//
+// M is always calibrated with strict FIFO (no backfill), so every scheduler variant is compared
+// on the same machines.
 //
 // Prints what the loader kept and dropped, the machine sample, and one RESULT line per policy.
 // Queue waits and makespan are in TRACE seconds. Failure detection/recovery times are printed in
@@ -16,6 +20,7 @@
 
 #include "common/flags.h"
 #include "core/placement_policy.h"
+#include "core/scheduler.h"
 #include "sim/replay.h"
 #include "sim/simulator.h"
 #include "trace/google_trace.h"
@@ -62,6 +67,17 @@ int main(int argc, char** argv) {
   const bool failures = f.Str("failures", "off") == "on";
   const auto policies =
       SplitList(f.Str("policies", "best-fit,first-fit,least-loaded,round-robin"));
+  std::vector<Backfill> backfills;
+  for (const std::string& b : SplitList(f.Str("backfill", "none"))) {
+    auto parsed = ParseBackfill(b);
+    if (!parsed) {
+      std::fprintf(stderr, "unknown backfill mode %s (use none, greedy or reserve)\n", b.c_str());
+      return 2;
+    }
+    backfills.push_back(*parsed);
+  }
+  const size_t backfill_depth = static_cast<size_t>(f.Int("backfill-depth", 0));
+  const TimeUs fresh_heartbeat = f.Int("fresh-heartbeat-ms", 0) * kMillisecond;
 
   trace::GoogleTraceSource src(gc);
   auto loaded = src.Load();
@@ -175,13 +191,17 @@ int main(int argc, char** argv) {
              "busy_fraction,makespan_s,removals_applied,readds,lost_attempts,jobs_rerun,"
              "killed_attempts,attempts_on_dead_machine,wasted_task_s,wasted_cpu_s,"
              "extra_queue_wait_s,detect_mean_real_s,detect_max_real_s,recover_mean_real_s,"
-             "recover_max_real_s,jobs_one_finish,jobs_multi_finish,false_dead\n";
+             "recover_max_real_s,jobs_one_finish,jobs_multi_finish,false_dead,"
+             "backfill,fresh_heartbeat_ms,wait_max_s\n";
   }
 
   const double to_trace_s = compression / 1e6;  // replay microseconds -> trace seconds
-  for (const std::string& p : policies) {
+  for (const std::string& p : policies) for (const Backfill bf : backfills) {
     sim::ReplayOptions o;
     o.policy = p;
+    o.scheduler.backfill = bf;
+    o.scheduler.backfill_depth = backfill_depth;
+    o.scheduler.fresh_heartbeat = fresh_heartbeat;
     o.failures.enabled = failures;
     o.failures.heartbeat = f.Int("heartbeat-ms", 1000) * kMillisecond;
     o.failures.suspect_after = f.Int("suspect-ms", 3000) * kMillisecond;
@@ -199,12 +219,15 @@ int main(int argc, char** argv) {
                   "RESULT window=%s policy=%s failures=%s machines=%zu jobs=%zu completed=%zu "
                   "stranded=%zu failed=%zu wait_p50_s=%.1f wait_p95_s=%.1f wait_p99_s=%.1f "
                   "wait_mean_s=%.1f cpu_util=%.4f mem_util=%.4f cpu_util_busy=%.4f "
-                  "busy_fraction=%.4f frag_busy=%.4f makespan_s=%.0f",
+                  "busy_fraction=%.4f frag_busy=%.4f makespan_s=%.0f backfill=%s fresh_hb_ms=%lld "
+                  "wait_max_s=%.1f",
                   window.c_str(), r.policy.c_str(), failures ? "on" : "off",
                   input.machines.size(), r.jobs, r.completed, r.stranded, r.failed,
                   r.wait_p50 * to_trace_s, r.wait_p95 * to_trace_s, r.wait_p99 * to_trace_s,
                   r.wait_mean * to_trace_s, r.cpu_util_window, r.mem_util_window,
-                  r.cpu_util_busy, r.busy_fraction, r.frag_fraction_busy, r.makespan * to_trace_s);
+                  r.cpu_util_busy, r.busy_fraction, r.frag_fraction_busy, r.makespan * to_trace_s,
+                  BackfillName(bf), static_cast<long long>(fresh_heartbeat / kMillisecond),
+                  r.wait_max * to_trace_s);
     std::string out = line;
     if (failures) {
       char fl[1024];
@@ -240,7 +263,8 @@ int main(int argc, char** argv) {
           << Mean(r.detection_delays) / 1e6 << "," << Max(r.detection_delays) / 1e6 << ","
           << Mean(r.recovery_times) / 1e6 << "," << Max(r.recovery_times) / 1e6 << ","
           << r.jobs_with_one_finish << "," << r.jobs_with_multiple_finish << "," << r.false_dead
-          << "\n";
+          << "," << BackfillName(bf) << "," << fresh_heartbeat / kMillisecond << ","
+          << r.wait_max * to_trace_s << "\n";
     }
   }
   return 0;

@@ -23,6 +23,7 @@ namespace csched {
 
 struct ControlPlaneConfig {
   std::string policy = "best-fit";
+  SchedulerOptions scheduler;  // backfill and heartbeat-freshness filter (default: strict FIFO)
   TimeUs suspect_after = 3 * kSecond;
   TimeUs dead_after = 5 * kSecond;
   TimeUs detector_interval = 250 * kMillisecond;

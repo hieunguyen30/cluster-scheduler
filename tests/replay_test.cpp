@@ -188,9 +188,56 @@ TEST(Replay, JobThatFitsOnlyARemovedMachineIsStrandedAndTheRunEnds) {
   EXPECT_EQ(r.completed, 0u);
 }
 
-// Many random removals and re-adds: every job still completes, and exactly once.
+// Same scenario as above, with the freshness filter: b has been silent for 2 s when job 2
+// arrives, so job 2 waits for a instead of being lost on b.
+TEST(Replay, FreshHeartbeatFilterKeepsWorkOffAnUndetectedDeadMachine) {
+  ReplayInput in;
+  in.machines = {M("a", 1000), M("b", 1000)};
+  in.jobs = {J(0, 1000 * S, 900), J(3 * S, 10 * S, 900)};
+  in.events = {{ReplayMachineEvent::REMOVE, 1 * S, 1}};
+  in.window_end = 100 * S;
+  ReplayOptions o = Opts("best-fit", true);
+  o.scheduler.fresh_heartbeat = 1500 * kMillisecond;
+  ReplayResult r = RunReplay(in, o);
+  EXPECT_EQ(r.attempts_on_dead_machine, 0u);
+  EXPECT_EQ(r.lost_attempts, 0u);
+  EXPECT_EQ(r.completed, 2u);
+  EXPECT_EQ(r.makespan, 1010 * S);
+}
+
+TEST(Replay, FreshHeartbeatFilterIsIgnoredWithoutTheFailureModel) {
+  ReplayInput in;
+  in.machines = {M("a", 1000)};
+  in.jobs = {J(10 * S, 5 * S, 100)};
+  in.window_end = 100 * S;
+  ReplayOptions o = Opts("best-fit", false);
+  o.scheduler.fresh_heartbeat = 1500 * kMillisecond;  // nothing heartbeats when failures are off
+  ReplayResult r = RunReplay(in, o);
+  EXPECT_EQ(r.completed, 1u);
+  EXPECT_EQ(r.wait_p50, 0);
+}
+
+TEST(Replay, BackfillRunsSmallJobsWhileTheHeadWaits) {
+  ReplayInput in;
+  in.machines = {M("a", 1000)};
+  in.jobs = {J(0, 100 * S, 700), J(1 * S, 10 * S, 800), J(2 * S, 10 * S, 300)};
+  in.window_end = 200 * S;
+  ReplayResult fifo = RunReplay(in, Opts("first-fit"));
+  ReplayOptions o = Opts("first-fit");
+  o.scheduler.backfill = Backfill::GREEDY;
+  ReplayResult bf = RunReplay(in, o);
+  // FIFO: the 300 waits behind the 800 until 110 s. Backfill: it runs at 2 s.
+  EXPECT_EQ(fifo.wait_max, 108 * S);
+  EXPECT_EQ(bf.wait_max, 99 * S);  // the 800 still waits for the 700 to finish
+  EXPECT_EQ(bf.completed, 3u);
+}
+
+// Many random removals and re-adds: every job still completes, and exactly once, with and
+// without backfill and the freshness filter.
 TEST(Replay, RandomFailuresNeverProduceTwoCompletions) {
-  for (uint64_t seed = 1; seed <= 10; ++seed) {
+  for (uint64_t seed = 1; seed <= 10; ++seed)
+  for (Backfill bf : {Backfill::NONE, Backfill::GREEDY, Backfill::RESERVE})
+  for (TimeUs fresh : {TimeUs{0}, 1500 * kMillisecond}) {
     Rng rng(seed);
     ReplayInput in;
     for (int i = 0; i < 8; ++i) in.machines.push_back(M("m" + std::to_string(i), 1000, 1000));
@@ -212,11 +259,15 @@ TEST(Replay, RandomFailuresNeverProduceTwoCompletions) {
     in.window_end = 200 * S;
     ReplayOptions o = Opts("best-fit", true);
     o.max_attempts = 100;
+    o.scheduler.backfill = bf;
+    o.scheduler.fresh_heartbeat = fresh;
     ReplayResult r = RunReplay(in, o);
-    EXPECT_EQ(r.completed, in.jobs.size()) << "seed " << seed;
-    EXPECT_EQ(r.jobs_with_one_finish, in.jobs.size()) << "seed " << seed;
-    EXPECT_EQ(r.jobs_with_multiple_finish, 0u) << "seed " << seed;
-    EXPECT_EQ(r.false_dead, 0u) << "seed " << seed;
+    const std::string tag = "seed " + std::to_string(seed) + " backfill " + BackfillName(bf) +
+                            " fresh " + std::to_string(fresh);
+    EXPECT_EQ(r.completed, in.jobs.size()) << tag;
+    EXPECT_EQ(r.jobs_with_one_finish, in.jobs.size()) << tag;
+    EXPECT_EQ(r.jobs_with_multiple_finish, 0u) << tag;
+    EXPECT_EQ(r.false_dead, 0u) << tag;
   }
 }
 

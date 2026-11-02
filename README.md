@@ -48,6 +48,14 @@ Measured; details, seeds and caveats in [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
   the worst of four policies in all 5 samples of window B (about 16% higher median queue wait than
   round-robin, 2.5 points lower utilization), slightly worse in A, and best only on tail wait in C
   (3-12% lower p95), where a lighter load reverses it again.
+* **Backfill fixes what placement could not.** Strict FIFO's head-of-line blocking, not machine
+  choice, dominated waiting. Backfill with a one-machine reservation for the blocked head (no
+  runtime estimates needed, starvation-free) cut **median queue wait 78-87%** in the two loaded
+  windows and **p95 wait 77-80%** in the third, raised utilization 4-5 points; these gains held for every
+  policy in every seed. Cost: the longest wait grew 6% (A) and 22-39% (B).
+* **Heartbeat-freshness filter.** Placing only on machines that heartbeated in the last 1.5 s cut
+  placements onto already-dead machines by 24-62%; it barely changes wasted work (that comes from
+  work already running when a machine dies).
 * **Real machine removals (14 / 13 / 19 per window).** Detection took 4.6-4.7 s for a 5 s timeout
   (set by the heartbeat settings, scaled by the time compression); 140-270 jobs were rerun per
   window; **every one of 955,320 job completions across 60 runs (3 windows x 4 policies x 5
@@ -68,13 +76,14 @@ sudo apt-get install -y build-essential clang cmake ninja-build pkg-config \
 scripts/build.sh plain|asan|tsan   # build into ~/csched-build/<mode> and run ctest
 scripts/exp_trace_placement.sh     # trace placement benchmark (needs data/, see below)
 scripts/exp_trace_failures.sh      # trace failure-recovery benchmark
+scripts/exp_trace_backfill.sh      # backfill and heartbeat-freshness benchmark
 scripts/demo_local.sh              # control plane + 2 workers + CLI on this machine
 scripts/demo_restart.sh            # kill -9 the control plane mid-run, restart from the WAL
 ```
 
 One replay by hand: `~/csched-build/plain/src/trace_bench --data data --window A --failures on`.
 
-**144 tests** pass in plain, ASan+UBSan and TSan builds (unit, trace-loader fixtures, replay
+**156 tests** pass in plain, ASan+UBSan and TSan builds (unit, trace-loader fixtures, replay
 engine, WAL truncation sweep, real-gRPC integration, failure, restart and reconnect tests). TSan
 runs with `ignore_noninstrumented_modules` and three narrow suppressions for the distro's
 uninstrumented gRPC ([tests/tsan.supp](tests/tsan.supp)): no race was found in this project's own

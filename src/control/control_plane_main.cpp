@@ -21,7 +21,9 @@ void Usage() {
                "                       [--detector-interval-ms 250] [--log-level debug|info|warn]\n"
                "                       [--wal-path FILE] [--wal-sync every|interval|none]\n"
                "                       [--wal-interval-ms 10] [--metrics-port 9090 (0 = off)]\n"
-               "                       [--recovery-grace-ms 10000]\n");
+               "                       [--recovery-grace-ms 10000]\n"
+               "                       [--backfill none|reserve|greedy] [--backfill-depth 0 (all)]\n"
+               "                       [--fresh-heartbeat-ms 0 (off)]\n");
   std::exit(2);
 }
 }  // namespace
@@ -50,6 +52,12 @@ int main(int argc, char** argv) {
   cfg.dead_after = f.Int("dead-after-ms", 5000) * kMillisecond;
   cfg.detector_interval = f.Int("detector-interval-ms", 250) * kMillisecond;
   cfg.recovery_grace = f.Int("recovery-grace-ms", 10000) * kMillisecond;
+  const auto backfill = ParseBackfill(f.Str("backfill", "none"));
+  if (!backfill) Usage();
+  cfg.scheduler.backfill = *backfill;
+  cfg.scheduler.backfill_depth = static_cast<size_t>(f.Int("backfill-depth", 0));
+  // Workers heartbeat every second; leave room for jitter and a slow control plane.
+  cfg.scheduler.fresh_heartbeat = f.Int("fresh-heartbeat-ms", 0) * kMillisecond;
 
   // Persistence: replay the WAL (if any) BEFORE serving a single RPC.
   std::unique_ptr<Wal> wal;
@@ -98,7 +106,8 @@ int main(int argc, char** argv) {
     return 1;
   }
   log::Write(log::Level::INFO, "control", "listening",
-             {{"port", log::S(port.value())}, {"policy", cfg.policy}});
+             {{"port", log::S(port.value())}, {"policy", cfg.policy},
+              {"backfill", BackfillName(cfg.scheduler.backfill)}});
 
   std::thread sig_thread([&] {
     int sig = 0;

@@ -16,7 +16,8 @@ TimeUs WallClockUs() {
 ControlPlane::ControlPlane(ControlPlaneConfig cfg, Journal* journal)
     : cfg_(std::move(cfg)),
       state_(journal),
-      scheduler_(MakePolicy(cfg_.policy) ? MakePolicy(cfg_.policy) : MakePolicy("best-fit")) {
+      scheduler_(MakePolicy(cfg_.policy) ? MakePolicy(cfg_.policy) : MakePolicy("best-fit"),
+                 cfg_.scheduler) {
   if (!cfg_.clock) cfg_.clock = WallClockUs;
 }
 

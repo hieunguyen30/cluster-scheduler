@@ -87,4 +87,132 @@ TEST(Scheduler, BestFitIsNotOptimalOnline) {
   EXPECT_EQ(PendingAfter("round-robin", {300, 300, 700, 700}), 0u);
 }
 
+// ---- backfill ----------------------------------------------------------------------------
+
+SchedulerOptions Backfilling(Backfill b, size_t depth = 0) {
+  SchedulerOptions o;
+  o.backfill = b;
+  o.backfill_depth = depth;
+  return o;
+}
+
+TEST(Backfill, NamesRoundTrip) {
+  for (Backfill b : {Backfill::NONE, Backfill::GREEDY, Backfill::RESERVE})
+    EXPECT_EQ(ParseBackfill(BackfillName(b)), b);
+  EXPECT_EQ(ParseBackfill("easy"), std::nullopt);
+}
+
+TEST(Backfill, GreedyPlacesJobsBehindABlockedHead) {
+  ClusterState st;
+  AddWorker(st, "w", R(1000, 1000));
+  JobId fill = SubmitJob(st, Spec(700, 700));
+  JobId big = SubmitJob(st, Spec(800, 800));
+  JobId small = SubmitJob(st, Spec(100, 100));
+  JobId too_big = SubmitJob(st, Spec(400, 400));  // does not fit next to fill + small
+  Scheduler s(MakePolicy("first-fit"), Backfilling(Backfill::GREEDY));
+  EXPECT_EQ(s.RunPass(st, 1), (std::vector<JobId>{fill, small}));
+  EXPECT_EQ(st.PendingHead(), big);  // the head keeps its place in the queue
+  EXPECT_EQ(st.FindJob(too_big)->state, JobState::PENDING);
+  EXPECT_EQ(st.CheckInvariants(), "");
+}
+
+// Two empty 1000/1000 workers. fill1 (600) goes to w1, fill2 (500) to w2. The head (800) fits
+// neither; w2 is closer (shortfall 0.3 vs 0.4), so w2 is reserved. a (300) is placed on w1;
+// b (300) would fit only on the reserved w2, so it waits under RESERVE but not under GREEDY.
+struct ReserveCase {
+  ClusterState st;
+  WorkerId w1 = 0, w2 = 0;
+  JobId fill1 = 0, fill2 = 0, head = 0, a = 0, b = 0;
+  ReserveCase() {
+    w1 = AddWorker(st, "w1", R(1000, 1000));
+    w2 = AddWorker(st, "w2", R(1000, 1000));
+    fill1 = SubmitJob(st, Spec(600, 600));
+    fill2 = SubmitJob(st, Spec(500, 500));
+    head = SubmitJob(st, Spec(800, 800));
+    a = SubmitJob(st, Spec(300, 300));
+    b = SubmitJob(st, Spec(300, 300));
+  }
+};
+
+TEST(Backfill, ReserveKeepsTheClosestMachineForTheHead) {
+  ReserveCase c;
+  Scheduler s(MakePolicy("first-fit"), Backfilling(Backfill::RESERVE));
+  EXPECT_EQ(s.RunPass(c.st, 1), (std::vector<JobId>{c.fill1, c.fill2, c.a}));
+  EXPECT_EQ(s.last_reservation(), c.w2);
+  EXPECT_EQ(c.st.FindJob(c.a)->assigned_worker, c.w1);
+  EXPECT_EQ(c.st.FindJob(c.b)->state, JobState::PENDING);
+  // fill2 finishes: the reserved machine is empty and the head runs there.
+  ASSERT_TRUE(c.st.ReportFinished(c.fill2, 1, c.w2, 0, 2).ok());
+  EXPECT_EQ(s.RunPass(c.st, 2), std::vector<JobId>{c.head});
+  EXPECT_EQ(c.st.FindJob(c.head)->assigned_worker, c.w2);
+  EXPECT_EQ(c.st.CheckInvariants(), "");
+}
+
+TEST(Backfill, GreedyTakesTheCapacityTheHeadIsWaitingFor) {
+  ReserveCase c;
+  Scheduler s(MakePolicy("first-fit"), Backfilling(Backfill::GREEDY));
+  EXPECT_EQ(s.RunPass(c.st, 1), (std::vector<JobId>{c.fill1, c.fill2, c.a, c.b}));
+  EXPECT_EQ(c.st.FindJob(c.b)->assigned_worker, c.w2);
+  // fill2 finishes, but b holds 300 of w2: 700 free, the head (800) still does not fit.
+  ASSERT_TRUE(c.st.ReportFinished(c.fill2, 1, c.w2, 0, 2).ok());
+  EXPECT_TRUE(s.RunPass(c.st, 2).empty());
+  EXPECT_EQ(c.st.PendingHead(), c.head);
+}
+
+TEST(Backfill, DepthLimitsHowFarBehindTheHeadItLooks) {
+  ClusterState st;
+  AddWorker(st, "w", R(1000, 1000));
+  SubmitJob(st, Spec(700, 700));
+  SubmitJob(st, Spec(800, 800));         // blocked head
+  JobId wide = SubmitJob(st, Spec(400, 400));  // does not fit
+  JobId small = SubmitJob(st, Spec(100, 100));
+  Scheduler s(MakePolicy("first-fit"), Backfilling(Backfill::GREEDY, 1));
+  s.RunPass(st, 1);
+  EXPECT_EQ(st.FindJob(wide)->state, JobState::PENDING);
+  EXPECT_EQ(st.FindJob(small)->state, JobState::PENDING);  // beyond depth 1
+}
+
+TEST(Backfill, NoReservationWhenNoMachineCanEverFitTheHead) {
+  ClusterState st;
+  AddWorker(st, "w", R(1000, 1000));
+  SubmitJob(st, Spec(2000, 100));  // larger than any machine
+  JobId small = SubmitJob(st, Spec(100, 100));
+  Scheduler s(MakePolicy("first-fit"), Backfilling(Backfill::RESERVE));
+  EXPECT_EQ(s.RunPass(st, 1), std::vector<JobId>{small});
+  EXPECT_EQ(s.last_reservation(), 0u);
+}
+
+TEST(Backfill, JournalFailureStopsThePass) {
+  RecordingJournal j;
+  ClusterState st(&j);
+  AddWorker(st, "w", R(1000, 1000));
+  SubmitJob(st, Spec(700, 700));
+  SubmitJob(st, Spec(800, 800));
+  SubmitJob(st, Spec(100, 100));
+  j.fail = true;
+  Scheduler s(MakePolicy("first-fit"), Backfilling(Backfill::GREEDY));
+  EXPECT_TRUE(s.RunPass(st, 1).empty());
+  EXPECT_EQ(st.Pending().size(), 3u);
+}
+
+// ---- heartbeat freshness -----------------------------------------------------------------
+
+TEST(FreshHeartbeat, SkipsWorkersThatHaveGoneQuiet) {
+  ClusterState st;
+  WorkerId quiet = AddWorker(st, "quiet", R(1000, 1000), 0);
+  WorkerId live = AddWorker(st, "live", R(1000, 1000), 0);
+  st.Heartbeat(live, st.FindWorker(live)->epoch, {}, {}, 2 * kSecond);
+  SchedulerOptions o;
+  o.fresh_heartbeat = 1500 * kMillisecond;
+  Scheduler s(MakePolicy("first-fit"), o);  // first-fit alone would pick `quiet`
+  JobId a = SubmitJob(st, Spec(600, 600));
+  JobId b = SubmitJob(st, Spec(600, 600));  // fits only on `quiet`: waits instead
+  EXPECT_EQ(s.RunPass(st, 2 * kSecond), std::vector<JobId>{a});
+  EXPECT_EQ(st.FindJob(a)->assigned_worker, live);
+  EXPECT_EQ(st.FindJob(b)->state, JobState::PENDING);
+  // `quiet` heartbeats again: it is eligible at once.
+  st.Heartbeat(quiet, st.FindWorker(quiet)->epoch, {}, {}, 3 * kSecond);
+  EXPECT_EQ(s.RunPass(st, 3 * kSecond), std::vector<JobId>{b});
+}
+
 }  // namespace

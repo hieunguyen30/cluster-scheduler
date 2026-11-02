@@ -24,6 +24,7 @@ scripts/build.sh plain
 scripts/exp_trace_placement.sh     # -> results/trace_placement.{txt,md}
 scripts/exp_trace_sensitivity.sh   # -> results/trace_sensitivity.{txt,md}
 scripts/exp_trace_failures.sh      # -> results/trace_failures{,_compression}.txt, trace_failures.md
+scripts/exp_trace_backfill.sh      # -> results/trace_backfill.txt, trace_fresh.txt, trace_backfill.md
 scripts/trace_sweep.sh             # utilization / wait vs machine count (first-fit)
 ```
 
@@ -186,3 +187,83 @@ will fail.
   those were measured separately on real processes earlier in the project.
 * Recovery assumes the replacement machine is immediately available; there is no image pull,
   start-up time or data locality in the model.
+
+## 3. Backfill and the heartbeat-freshness filter
+
+Same windows, seeds, machine samples and M as sections 1 and 2 (M is calibrated with strict FIFO
+first-fit in every run). Mechanisms: `docs/DESIGN.md` section 6. Full tables, including every
+policy x mode with min..max: `results/trace_backfill.md`.
+
+### Backfill, failures off
+
+Change against strict FIFO **with the same policy and seed** (same machines, same jobs), mean
+over 5 seeds; the range is across the four policies. `reserve` = backfill with a one-machine
+reservation for the blocked head (no runtime estimates); `greedy` = backfill without one.
+
+| Window | mode | wait p50 | wait p95 | wait p99 | wait mean | **wait max** | CPU util |
+|---|---|---|---|---|---|---|---|
+| A | reserve | -78..-81% | -17..-18% | -3% | -63..-64% | **+6%** | +4.0..+5.0 points |
+| A | greedy | -79..-82% | -18% | -3% | -63..-64% | **+6%** | +3.9..+5.1 points |
+| B | reserve | -83..-87% | -6..-25% | +2..-13% | -53..-58% | **+22..+39%** | +3.8..+4.6 points |
+| B | greedy | -84..-87% | -4..-23% | +3..-12% | -53..-59% | **+43..+67%** | +3.7..+4.5 points |
+| C | reserve | 0 s in both | -77..-80% | -31..-41% | -54..-62% | **-3..+6%** | within 0.1 point |
+| C | greedy | 0 s in both | -77..-80% | -32..-42% | -55..-63% | **-3..+4%** | within 0.1 point |
+
+Consistency: median and mean wait improved in 5 of 5 seeds for every policy in every window
+where they were non-zero; p95 improved in 5 of 5 seeds except best-fit in B (4 of 5). The
+maximum wait got **worse** in every seed in A and B.
+
+Absolute values (mean over seeds, trace seconds), FIFO -> reserve:
+
+| Window | policy | wait p50 | wait p95 | wait max |
+|---|---|---|---|---|
+| A | first-fit | 1867 -> 403 | 15904 -> 13103 | 16157 -> 17077 |
+| A | round-robin | 1872 -> 406 | 15855 -> 13105 | 16109 -> 17049 |
+| B | first-fit | 972 -> 178 | 1552 -> 1299 | 1681 -> 2090 |
+| B | round-robin | 943 -> 137 | 1525 -> 1196 | 1652 -> 2197 |
+| C | best-fit | 0 -> 0 | 615 -> 123 | 1271 -> 1346 |
+| C | round-robin | 0 -> 0 | 698 -> 155 | 1372 -> 1372 |
+
+What this shows:
+
+* **Head-of-line blocking, not placement, was the bottleneck.** Backfill moved median wait by
+  about 80%; switching placement policy under FIFO moved it by a few percent (section 1).
+* **The cost is the worst case.** Jobs that are large relative to free capacity wait longer: in
+  B the longest wait grew by a fifth to two fifths with the reservation, and by up to two thirds
+  without it. The reservation roughly halves that cost relative to greedy in B. In A and C greedy has a
+  slightly lower median (up to 12% lower, round-robin in A) and the same p95 and maximum to
+  within a few percent.
+* **Utilization rose 4-5 points in A and B** (the queue was non-empty, so idle capacity could now
+  be used). In C the load is arrival-limited, so utilization cannot rise.
+* **Policy ranking under backfill** is still within a few percent; best-fit gains least in B on
+  p95 (-6% vs -19..-25% for the others).
+* Not measured: EASY backfill (needs runtime estimates, DESIGN 6.1); the cost of a longer
+  backfill scan on the live control plane (the replay does not time passes).
+
+### Heartbeat-freshness filter, failures on (real REMOVEs)
+
+Sum over 4 policies x 5 seeds = 20 runs per row; filter = place only on machines that
+heartbeated within the last 1.5 s (heartbeat every 1 s).
+
+| Window | backfill | filter | attempts placed on a dead machine | lost attempts | wasted task-hours | wait p95 (s, mean) |
+|---|---|---|---|---|---|---|
+| A | none | off -> on | 380 -> 280 (-26%) | 2933 -> 2808 (-4%) | 372 -> 374 | 17552 -> 17554 |
+| B | none | off -> on | 207 -> 104 (-50%) | 4776 -> 4621 (-3%) | 519 -> 519 | 1749 -> 1749 |
+| C | none | off -> on | 716 -> 291 (-59%) | 5097 -> 4700 (-8%) | 901 -> 899 | 699 -> 697 |
+| A | reserve | off -> on | 386 -> 292 (-24%) | 3731 -> 3697 (-1%) | 481 -> 488 | 14126 -> 14119 |
+| B | reserve | off -> on | 138 -> 78 (-43%) | 5264 -> 5180 (-2%) | 627 -> 630 | 1562 -> 1559 |
+| C | reserve | off -> on | 722 -> 271 (-62%) | 4988 -> 4528 (-9%) | 877 -> 874 | 162 -> 162 |
+
+* The filter removes a quarter to three fifths of the placements on dead machines, not all: a
+  machine that dies just after a heartbeat still looks fresh for up to 1.5 s.
+* It barely changes wasted work or wait: wasted work comes from attempts that were *running* when
+  their machine died, which no placement rule can prevent, and a placement on a dead machine
+  wastes no work (it never started), only the few seconds until detection.
+* The replay's heartbeats are perfectly periodic, so the cost of skipping healthy but late workers
+  on a real network is not measured.
+* Backfill raises the failure cost in A and B (more lost attempts and about 20-30% more wasted
+  task-hours): more work is running when a machine dies.
+
+**Exactly once:** across all 240 runs in this table (3 windows x 4 policies x 5 seeds x 2 backfill
+modes x filter off/on), 3,821,280 of 3,821,280 job completions were committed exactly once; 0 jobs
+committed more than one FINISH, 0 machines were declared DEAD without having been removed.

@@ -2,6 +2,7 @@
 // request and the current workers, which worker (if any) should run it?
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <span>
@@ -12,20 +13,40 @@
 
 namespace csched {
 
+// True if `w` may receive a job of this size right now.
+inline bool CanPlace(const Worker& w, const Resources& request) {
+  return w.status == WorkerStatus::ALIVE && request.FitsIn(w.Free());
+}
+
+// Extra restrictions the scheduler puts on a placement, on top of CanPlace. The default
+// restricts nothing.
+struct PlacementFilter {
+  TimeUs min_heartbeat = INT64_MIN;  // skip workers whose last heartbeat is older than this
+  WorkerId exclude = 0;              // skip this worker (a backfill reservation); 0 = none
+};
+
 class PlacementPolicy {
  public:
   virtual ~PlacementPolicy() = default;
   virtual const char* Name() const = 0;
   // Returns the chosen worker, or nullopt if no ALIVE worker has room. Policies never mutate
-  // cluster state. Only ALIVE workers are candidates (SUSPECT workers get no new placements).
+  // cluster state. Only ALIVE workers are candidates (SUSPECT workers get no new placements),
+  // and only those the current filter allows.
   virtual std::optional<WorkerId> Select(const Resources& request,
                                          std::span<const Worker> workers) = 0;
-};
 
-// True if `w` may receive a job of this size right now.
-inline bool CanPlace(const Worker& w, const Resources& request) {
-  return w.status == WorkerStatus::ALIVE && request.FitsIn(w.Free());
-}
+  void SetFilter(PlacementFilter f) { filter_ = f; }
+  const PlacementFilter& filter() const { return filter_; }
+
+ protected:
+  bool Candidate(const Worker& w, const Resources& request) const {
+    return CanPlace(w, request) && w.last_heartbeat >= filter_.min_heartbeat &&
+           w.id != filter_.exclude;
+  }
+
+ private:
+  PlacementFilter filter_;
+};
 
 // Baseline. Rotating start cursor; takes the first worker at or after the cursor that fits.
 class RoundRobinPolicy : public PlacementPolicy {

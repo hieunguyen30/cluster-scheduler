@@ -10,7 +10,7 @@ std::optional<WorkerId> RoundRobinPolicy::Select(const Resources& request,
   if (n == 0) return std::nullopt;
   for (size_t i = 0; i < n; ++i) {
     size_t idx = (cursor_ + i) % n;
-    if (CanPlace(workers[idx], request)) {
+    if (Candidate(workers[idx], request)) {
       cursor_ = (idx + 1) % n;
       return workers[idx].id;
     }
@@ -21,7 +21,7 @@ std::optional<WorkerId> RoundRobinPolicy::Select(const Resources& request,
 std::optional<WorkerId> FirstFitPolicy::Select(const Resources& request,
                                                std::span<const Worker> workers) {
   for (const Worker& w : workers)
-    if (CanPlace(w, request)) return w.id;
+    if (Candidate(w, request)) return w.id;
   return std::nullopt;
 }
 
@@ -36,7 +36,7 @@ std::optional<WorkerId> BestFitPolicy::Select(const Resources& request,
   const Worker* best = nullptr;
   double best_score = 0;
   for (const Worker& w : workers) {
-    if (!CanPlace(w, request)) continue;  // fit check first: only feasible workers are scored
+    if (!Candidate(w, request)) continue;  // fit check first: only feasible workers are scored
     double s = Score(w, request);
     // Strict '<' keeps the earliest candidate on ties; workers are in id order.
     if (best == nullptr || s < best_score) {
@@ -58,7 +58,7 @@ std::optional<WorkerId> LeastLoadedPolicy::Select(const Resources& request,
   const Worker* best = nullptr;
   double best_load = 0;
   for (const Worker& w : workers) {
-    if (!CanPlace(w, request)) continue;
+    if (!Candidate(w, request)) continue;
     const double l = Load(w);
     if (best == nullptr || l < best_load) {  // strict: ties keep the earliest (lowest id)
       best = &w;

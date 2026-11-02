@@ -346,7 +346,8 @@ flowchart LR
 | Journal every mutation before applying it, replay through the same apply code | snapshot only; apply then log | replay cannot drift from live behaviour; costs one fsync per mutation (~255/s on the test disk) |
 | Workers pull work in heartbeat replies | control plane pushes, or watches | idempotent re-sends make lost messages harmless and workers stateless to the control plane; costs up to one heartbeat of dispatch latency |
 | Epoch per registration + generation per assignment | leases with clocks | fences zombie workers and zombie results without trusting clocks; gives at-least-once execution with exactly one committed result |
-| Strict FIFO, no backfill | backfill, priorities | simple and starvation-free; head-of-line blocking dominates waiting time on the trace (section 3) |
+| FIFO head first, then backfill with a one-machine reservation for the head (opt-in, `--backfill reserve`) | strict FIFO; greedy backfill; EASY backfill with runtime estimates | head-of-line blocking dominated waiting time; the reservation needs no runtime estimates and keeps the head from starving; costs a longer worst-case wait than FIFO (section 6). Default stays strict FIFO so earlier results are unchanged |
+| Place only on workers with a heartbeat in the last 1.5 s (opt-in, `--fresh-heartbeat-ms`) | wait for SUSPECT (3 s) | keeps new work off a machine that just died; must exceed heartbeat interval + jitter or healthy workers are skipped (section 6) |
 | One trace task = one job | one trace job = one gang of tasks | the scheduler places single-machine requests; gang semantics would need all-or-nothing placement |
 | Replay only the successful attempt of each task | replay Google's evictions/failures too | evictions are Google-scheduler artefacts (preemption, over-commit) that a FIFO, non-preemptive scheduler cannot reproduce |
 | Drop tasks without a FINISH in window + next part | keep them as unbounded jobs | no runtime exists for them; biases the workload towards short tasks (section 1.4) |
@@ -361,8 +362,9 @@ At 10x the machines (the whole ~12,500-machine cell) and 10x the job rate:
 
 * **Placement cost.** Every placement scans all machines (O(M)). Index machines by free capacity
   (bucketed by dominant share, or a tree keyed on free CPU/memory) so a placement is O(log M).
-* **Head-of-line blocking.** Add backfill (let smaller jobs behind a blocked head run when they
-  cannot delay it), then priority queues; the trace's priority column is already parsed.
+* **Queueing.** Backfill exists (section 6) but scans the whole queue each pass; bound it
+  (`--backfill-depth`) or index pending jobs by size. Then priority queues; the trace's priority
+  column is already parsed.
 * **The global lock and fsync.** Group-commit the WAL (one fsync for many records, acknowledged
   after the fsync, outside the lock), then shard state by machine pool so detectors and schedulers
   do not contend on one mutex.
@@ -376,3 +378,61 @@ At 10x the machines (the whole ~12,500-machine cell) and 10x the job rate:
 * **Evaluation.** Replay longer windows (and keep long-running tasks with a censored runtime) so the
   workload is not limited to short tasks; add a stranded-capacity metric to test the hypothesis in
   section 3.4.
+
+## 6. Scheduler improvements after the placement result
+
+Section 3 showed that the choice of machine barely matters on this trace (a few percent between
+policies) while strict FIFO's head-of-line blocking dominates waiting: in the heaviest window the
+median task waited about half an hour behind a head that fit nowhere. So the next change targets
+the queue, not the placement. Measured effects: BENCHMARKS.md section 3.
+
+### 6.1 Backfill (`SchedulerOptions::backfill`)
+
+Every pass still places jobs from the head until the head fits nowhere. Then:
+
+* **none** (default): stop. Strict FIFO, as before; all earlier results use it.
+* **greedy**: try every job behind the head, in queue order, and place each one that fits. A
+  large head can starve: small jobs keep taking the capacity it is waiting for. Kept as a
+  reference point.
+* **reserve**: the head gets a reservation on one machine, the ALIVE machine big enough for it
+  with the smallest *shortfall* (the larger of its per-resource missing capacity, as a fraction of
+  the machine's capacity). Jobs behind the head may go anywhere except that machine.
+
+Why reserve is starvation-free without runtime estimates: the reserved machine gets no new work,
+so its shortfall can only fall as its jobs finish; the reservation moves only to a machine with a
+strictly smaller shortfall. Every job has a finite runtime, so the minimum shortfall reaches 0 and
+the head runs. (If no live machine is big enough for the head, nothing is reserved; the head
+cannot run anyway until one joins.) What it does *not* guarantee: that the head starts as early
+as under FIFO. FIFO lets every machine drain towards the head; reserve drains only one, and the
+others are kept busy by backfilled jobs. That is the measured cost (worst-case wait up).
+
+Why not EASY backfill (reserve a *start time* for the head and backfill only jobs that finish
+before it): it needs runtime estimates. The replay knows exact runtimes, so EASY here would be an
+oracle that no real scheduler has; user-supplied estimates are notoriously poor. Not implemented.
+
+Cost per pass: O(queue length) cheap size checks (a job larger than the largest free capacity of
+either resource is skipped without asking the policy), plus O(machines) per candidate that might
+fit. `--backfill-depth N` bounds the scan; the benchmarks use the whole queue.
+
+### 6.2 Heartbeat-freshness filter (`SchedulerOptions::fresh_heartbeat`)
+
+Section 4 measured 17-41 attempts per run placed on a machine that had already died but was not
+yet SUSPECT (silent < 3 s). With the filter on, a machine is a candidate only if its last
+heartbeat is newer than `now - fresh_heartbeat` (1.5 s for 1 s heartbeats). A healthy machine is
+skipped at most until its next heartbeat; a dead one never heartbeats again.
+
+There is deliberately no fallback to stale machines when no fresh machine fits: on a busy cluster
+the stale machine with free room is precisely the one that died (its work stopped finishing, but
+the allocation stays until DEAD), so a fallback would place the work there anyway.
+
+It cannot catch everything: a machine that dies just after a heartbeat looks fresh for up to
+1.5 s. And the replay's heartbeats are perfectly periodic, so it cannot measure the cost of
+skipping healthy-but-late workers in a real network; a production setting must exceed the
+heartbeat interval plus its observed jitter.
+
+### 6.3 Where it lives
+
+Both are `Scheduler` options, so the live control plane (`csched_control --backfill reserve
+--fresh-heartbeat-ms 1500`) and the replay (`trace_bench --backfill ... --fresh-heartbeat-ms ...`)
+run the same code. Policies see a `PlacementFilter` (minimum heartbeat time, excluded machine)
+and never know whether they are placing a head or a backfilled job.
