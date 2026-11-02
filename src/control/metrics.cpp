@@ -10,7 +10,7 @@
 #include <cstring>
 #include <sstream>
 
-namespace kestrel {
+namespace csched {
 
 namespace {
 
@@ -40,56 +40,56 @@ std::string RenderMetrics(ControlPlane& cp, const Wal* wal) {
   std::ostringstream o;
   o.precision(9);
 
-  Gauge(o, "kestrel_pending_jobs", "Jobs waiting in the pending queue.",
+  Gauge(o, "csched_pending_jobs", "Jobs waiting in the pending queue.",
         static_cast<double>(s.pending_depth));
 
-  o << "# HELP kestrel_jobs Jobs by state.\n# TYPE kestrel_jobs gauge\n";
+  o << "# HELP csched_jobs Jobs by state.\n# TYPE csched_jobs gauge\n";
   static const JobState kStates[] = {JobState::PENDING,   JobState::SCHEDULED, JobState::RUNNING,
                                      JobState::SUCCEEDED, JobState::FAILED,    JobState::LOST,
                                      JobState::CANCELLED};
   for (JobState st : kStates)
-    o << "kestrel_jobs{state=\"" << ToString(st) << "\"} " << s.jobs_by_state[static_cast<int>(st)]
+    o << "csched_jobs{state=\"" << ToString(st) << "\"} " << s.jobs_by_state[static_cast<int>(st)]
       << "\n";
 
-  o << "# HELP kestrel_workers Workers by liveness status.\n# TYPE kestrel_workers gauge\n"
-    << "kestrel_workers{status=\"alive\"} " << s.workers_alive << "\n"
-    << "kestrel_workers{status=\"suspect\"} " << s.workers_suspect << "\n"
-    << "kestrel_workers{status=\"dead\"} " << s.workers_dead << "\n";
+  o << "# HELP csched_workers Workers by liveness status.\n# TYPE csched_workers gauge\n"
+    << "csched_workers{status=\"alive\"} " << s.workers_alive << "\n"
+    << "csched_workers{status=\"suspect\"} " << s.workers_suspect << "\n"
+    << "csched_workers{status=\"dead\"} " << s.workers_dead << "\n";
 
   const double cap_cpu = static_cast<double>(s.capacity_alive.cpu_millis);
   const double cap_mem = static_cast<double>(s.capacity_alive.mem_mib);
-  Gauge(o, "kestrel_cluster_cpu_allocation_ratio",
+  Gauge(o, "csched_cluster_cpu_allocation_ratio",
         "Allocated / capacity of CPU across ALIVE workers (logical reservations).",
         cap_cpu > 0 ? static_cast<double>(s.allocated_alive.cpu_millis) / cap_cpu : 0);
-  Gauge(o, "kestrel_cluster_memory_allocation_ratio",
+  Gauge(o, "csched_cluster_memory_allocation_ratio",
         "Allocated / capacity of memory across ALIVE workers (logical reservations).",
         cap_mem > 0 ? static_cast<double>(s.allocated_alive.mem_mib) / cap_mem : 0);
-  Gauge(o, "kestrel_cluster_cpu_millis_capacity", "CPU capacity of ALIVE workers.", cap_cpu);
-  Gauge(o, "kestrel_cluster_memory_mib_capacity", "Memory capacity of ALIVE workers.", cap_mem);
+  Gauge(o, "csched_cluster_cpu_millis_capacity", "CPU capacity of ALIVE workers.", cap_cpu);
+  Gauge(o, "csched_cluster_memory_mib_capacity", "Memory capacity of ALIVE workers.", cap_mem);
 
-  Counter(o, "kestrel_jobs_submitted_total", "Jobs accepted.", s.counters.jobs_submitted);
-  Counter(o, "kestrel_jobs_lost_total", "Job attempts lost because a worker died.",
+  Counter(o, "csched_jobs_submitted_total", "Jobs accepted.", s.counters.jobs_submitted);
+  Counter(o, "csched_jobs_lost_total", "Job attempts lost because a worker died.",
           s.counters.jobs_lost);
-  Counter(o, "kestrel_jobs_rescheduled_total", "Lost attempts that were requeued.",
+  Counter(o, "csched_jobs_rescheduled_total", "Lost attempts that were requeued.",
           s.counters.jobs_rescheduled);
-  Counter(o, "kestrel_stale_reports_ignored_total",
+  Counter(o, "csched_stale_reports_ignored_total",
           "Reports from superseded attempts ignored by the generation fence.",
           s.counters.stale_reports_ignored);
 
-  Counter(o, "kestrel_detector_stalls_total",
+  Counter(o, "csched_detector_stalls_total",
           "Failure-detector ticks that found the control plane itself had been stalled.",
           s.detector_stalls);
 
-  Hist(o, "kestrel_scheduling_latency_seconds",
+  Hist(o, "csched_scheduling_latency_seconds",
        "Submit to first assignment (includes waiting for capacity).",
        cp.scheduling_latency().Take());
 
   if (wal != nullptr) {
-    Hist(o, "kestrel_wal_append_latency_seconds", "WAL append latency including fsync.",
+    Hist(o, "csched_wal_append_latency_seconds", "WAL append latency including fsync.",
          wal->AppendLatency());
-    Counter(o, "kestrel_wal_bytes_total", "Bytes appended to the WAL.", wal->bytes_written());
-    Counter(o, "kestrel_wal_frames_total", "Frames appended to the WAL.", wal->frames_written());
-    Gauge(o, "kestrel_wal_poisoned", "1 if the WAL hit an I/O error and refuses appends.",
+    Counter(o, "csched_wal_bytes_total", "Bytes appended to the WAL.", wal->bytes_written());
+    Counter(o, "csched_wal_frames_total", "Frames appended to the WAL.", wal->frames_written());
+    Gauge(o, "csched_wal_poisoned", "1 if the WAL hit an I/O error and refuses appends.",
           wal->poisoned() ? 1 : 0);
   }
   return o.str();
@@ -166,4 +166,4 @@ void MetricsServer::Loop() {
   }
 }
 
-}  // namespace kestrel
+}  // namespace csched

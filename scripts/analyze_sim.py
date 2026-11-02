@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarise kestrel_sim CSV output: per-policy means and PAIRED differences between policies.
+"""Summarise csched_sim CSV output: per-policy means and PAIRED differences between policies.
 
 Every seed gives all three policies the identical job stream, so the right comparison is the
 per-seed difference, not the difference of means. We report mean difference, a 95% CI

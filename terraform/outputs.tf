@@ -1,14 +1,14 @@
 output "cluster_name" {
-  value = google_container_cluster.kestrel.name
+  value = google_container_cluster.cluster-scheduler.name
 }
 
 output "image_repository" {
-  description = "Push/pull path prefix for the Kestrel image."
+  description = "Push/pull path prefix for the cluster-scheduler image."
   value       = "${var.region}-docker.pkg.dev/${var.project_id}/${var.repository_id}"
 }
 
 output "get_credentials" {
-  value = "gcloud container clusters get-credentials ${google_container_cluster.kestrel.name} --region ${var.region} --project ${var.project_id}"
+  value = "gcloud container clusters get-credentials ${google_container_cluster.cluster-scheduler.name} --region ${var.region} --project ${var.project_id}"
 }
 
 output "destroy_everything" {

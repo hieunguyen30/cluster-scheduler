@@ -10,7 +10,7 @@
 
 #include "trace/gz_lines.h"
 
-namespace kestrel::trace {
+namespace csched::trace {
 
 namespace {
 
@@ -299,4 +299,4 @@ Result<TraceWindow> GoogleTraceSource::Load() {
   return w;
 }
 
-}  // namespace kestrel::trace
+}  // namespace csched::trace

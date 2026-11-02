@@ -1,6 +1,6 @@
-// kestrel_sim: run the placement-policy comparison in the virtual-time simulator.
+// csched_sim: run the placement-policy comparison in the virtual-time simulator.
 //
-//   kestrel_sim --policy all --seeds 20 --workers 10 --jobs 2000 --load 0.85 --csv out.csv
+//   csched_sim --policy all --seeds 20 --workers 10 --jobs 2000 --load 0.85 --csv out.csv
 //
 // Every run prints its full configuration first, so a result can always be regenerated.
 #include <cstdio>
@@ -15,8 +15,8 @@
 #include "sim/simulator.h"
 #include "sim/workload.h"
 
-using namespace kestrel;
-using namespace kestrel::sim;
+using namespace csched;
+using namespace csched::sim;
 
 namespace {
 
@@ -33,7 +33,7 @@ struct Args {
 
 void Usage() {
   std::fprintf(stderr,
-               "usage: kestrel_sim [--policy rr|ff|bf|all] [--first-seed N] [--seeds COUNT]\n"
+               "usage: csched_sim [--policy rr|ff|bf|all] [--first-seed N] [--seeds COUNT]\n"
                "                   [--workers N] [--jobs N] [--load F] [--csv FILE] [--check]\n");
   std::exit(2);
 }
@@ -81,7 +81,7 @@ int main(int argc, char** argv) {
   base.target_load = a.load;
   base.fleet = MakeFleet(a.workers);
 
-  std::printf("# kestrel_sim policies=%s first_seed=%llu seeds=%d workers=%d jobs=%d load=%.3f\n",
+  std::printf("# csched_sim policies=%s first_seed=%llu seeds=%d workers=%d jobs=%d load=%.3f\n",
               a.policy.c_str(), static_cast<unsigned long long>(a.first_seed), a.num_seeds,
               a.workers, a.jobs, a.load);
   std::printf("# fleet cycles 2c/8GiB, 4c/16GiB, 8c/32GiB; mean inter-arrival %.1f ms\n",

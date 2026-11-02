@@ -10,7 +10,7 @@ namespace grpc {
 class Server;
 }
 
-namespace kestrel {
+namespace csched {
 
 class ControlPlaneServer {
  public:
@@ -31,4 +31,4 @@ class ControlPlaneServer {
   std::unique_ptr<grpc::Server> server_;
 };
 
-}  // namespace kestrel
+}  // namespace csched

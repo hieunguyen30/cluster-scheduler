@@ -1,4 +1,4 @@
-// kestrel_control: the Kestrel control-plane process.
+// csched_control: the cluster-scheduler control-plane process.
 #include <signal.h>
 
 #include <cstdio>
@@ -11,12 +11,12 @@
 #include "control/metrics.h"
 #include "wal/wal.h"
 
-using namespace kestrel;
+using namespace csched;
 
 namespace {
 void Usage() {
   std::fprintf(stderr,
-               "usage: kestrel_control [--listen 0.0.0.0:7000] [--policy best-fit|first-fit|round-robin]\n"
+               "usage: csched_control [--listen 0.0.0.0:7000] [--policy best-fit|first-fit|round-robin]\n"
                "                       [--suspect-after-ms 3000] [--dead-after-ms 5000]\n"
                "                       [--detector-interval-ms 250] [--log-level debug|info|warn]\n"
                "                       [--wal-path FILE] [--wal-sync every|interval|none]\n"

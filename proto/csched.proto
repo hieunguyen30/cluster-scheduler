@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package kestrel.v1;
+package csched.v1;
 
 message Resources {
   int64 cpu_millis = 1;

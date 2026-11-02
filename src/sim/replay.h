@@ -15,7 +15,7 @@
 
 #include "core/types.h"
 
-namespace kestrel::sim {
+namespace csched::sim {
 
 struct ReplayMachine {
   std::string name;
@@ -103,4 +103,4 @@ struct ReplayResult {
 
 ReplayResult RunReplay(const ReplayInput& input, const ReplayOptions& options);
 
-}  // namespace kestrel::sim
+}  // namespace csched::sim

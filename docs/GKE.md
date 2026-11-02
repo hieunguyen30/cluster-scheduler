@@ -1,4 +1,4 @@
-# Running Kestrel on GKE
+# Running cluster-scheduler on GKE
 
 **Status: written and statically checked only. Nothing here has been applied to Google Cloud.**
 No `gcloud`, `terraform plan/apply`, Cloud Build run or image push has been executed. What HAS been
@@ -15,8 +15,8 @@ configuration, a plan with only `project_id` set should show **7 resources to ad
 |---|---|---|
 | 1-4 | `google_project_service` x4 | container, artifactregistry, cloudbuild, monitoring (`disable_on_destroy=false`) |
 | 5 | `google_artifact_registry_repository.images` | Docker repo, keeps 5 newest versions, deletes > 7 days |
-| 6 | `google_container_cluster.kestrel` | **Autopilot**, regional, REGULAR channel, managed Prometheus on, `deletion_protection=false` |
-| 7 | `google_monitoring_dashboard.kestrel` | 8 PromQL tiles over the `kestrel_*` metrics |
+| 6 | `google_container_cluster.cluster-scheduler` | **Autopilot**, regional, REGULAR channel, managed Prometheus on, `deletion_protection=false` |
+| 7 | `google_monitoring_dashboard.cluster-scheduler` | 8 PromQL tiles over the `csched_*` metrics |
 
 Optional (only if `github_owner` + `github_repo` / `build_service_account` are set):
 `google_cloudbuild_trigger.ci` (CI on pushes to `main`) and an Artifact Registry writer IAM binding.

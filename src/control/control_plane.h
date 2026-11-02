@@ -19,7 +19,7 @@
 #include "core/cluster_state.h"
 #include "core/scheduler.h"
 
-namespace kestrel {
+namespace csched {
 
 struct ControlPlaneConfig {
   std::string policy = "best-fit";
@@ -102,4 +102,4 @@ class ControlPlane {
   std::thread sched_thread_, detector_thread_;
 };
 
-}  // namespace kestrel
+}  // namespace csched

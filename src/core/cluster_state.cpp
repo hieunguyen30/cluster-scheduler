@@ -4,7 +4,7 @@
 #include <set>
 #include <sstream>
 
-namespace kestrel {
+namespace csched {
 
 namespace {
 bool IsActive(const Job& j) {
@@ -531,4 +531,4 @@ std::string ClusterState::CheckInvariants() const {
   return err.str();
 }
 
-}  // namespace kestrel
+}  // namespace csched

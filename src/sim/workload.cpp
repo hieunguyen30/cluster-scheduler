@@ -4,7 +4,7 @@
 
 #include "sim/rng.h"
 
-namespace kestrel::sim {
+namespace csched::sim {
 
 std::vector<JobClass> DefaultJobClasses() {
   // name, {cpu_millis, mem_mib}, min_dur, max_dur, weight
@@ -70,4 +70,4 @@ std::vector<SimJob> GenerateWorkload(const WorkloadConfig& cfg) {
   return jobs;
 }
 
-}  // namespace kestrel::sim
+}  // namespace csched::sim

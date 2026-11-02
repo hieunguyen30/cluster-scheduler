@@ -4,10 +4,10 @@
 
 #include <unordered_map>
 
-#include "kestrel.grpc.pb.h"
+#include "csched.grpc.pb.h"
 #include "rpc/convert.h"
 
-namespace kestrel {
+namespace csched {
 
 namespace {
 grpc::Status ToGrpc(const Status& s, grpc::StatusCode code = grpc::StatusCode::FAILED_PRECONDITION) {
@@ -151,4 +151,4 @@ void ControlPlaneServer::Wait() {
   if (server_) server_->Wait();
 }
 
-}  // namespace kestrel
+}  // namespace csched

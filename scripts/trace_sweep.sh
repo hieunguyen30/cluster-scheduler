@@ -2,7 +2,7 @@
 # Utilization / queue-wait curve as a function of the machine count M (first-fit, failures off).
 # Used to choose M; see docs/DESIGN.md section 3. Usage: scripts/trace_sweep.sh [window ...]
 cd "$(dirname "$0")/.."
-BIN="${CSCHED_BIN:-$HOME/kestrel-build/plain/src}"
+BIN="${CSCHED_BIN:-$HOME/csched-build/plain/src}"
 WINDOWS="${*:-A B C}"
 printf "%-3s %5s %8s %8s %8s %10s %10s %10s %11s\n" win M cpu_util mem_util busy wait_p50_s wait_p95_s wait_mean_s makespan_s
 for w in $WINDOWS; do

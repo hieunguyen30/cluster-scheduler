@@ -1,11 +1,11 @@
-// Basic value types shared by every Kestrel component.
+// Basic value types shared by every cluster-scheduler component.
 #pragma once
 
 #include <cstdint>
 #include <string>
 #include <utility>
 
-namespace kestrel {
+namespace csched {
 
 using JobId = uint64_t;     // 0 is "none"
 using WorkerId = uint64_t;  // 0 is "none"
@@ -114,4 +114,4 @@ class Result {
   T value_{};
 };
 
-}  // namespace kestrel
+}  // namespace csched

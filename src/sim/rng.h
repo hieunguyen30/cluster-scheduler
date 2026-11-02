@@ -9,7 +9,7 @@
 #include <random>
 #include <span>
 
-namespace kestrel::sim {
+namespace csched::sim {
 
 class Rng {
  public:
@@ -46,4 +46,4 @@ class Rng {
   std::mt19937_64 eng_;
 };
 
-}  // namespace kestrel::sim
+}  // namespace csched::sim

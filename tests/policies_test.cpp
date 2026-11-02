@@ -3,8 +3,8 @@
 #include "core/placement_policy.h"
 #include "test_util.h"
 
-using namespace kestrel;
-using kestrel::testing_util::R;
+using namespace csched;
+using csched::testing_util::R;
 
 namespace {
 
@@ -142,9 +142,9 @@ TEST(MakePolicy, NamesAndAliases) {
 
 namespace {
 
-kestrel::Worker LW(kestrel::WorkerId id, kestrel::Resources cap, kestrel::Resources alloc = {},
-                   kestrel::WorkerStatus st = kestrel::WorkerStatus::ALIVE) {
-  kestrel::Worker w;
+csched::Worker LW(csched::WorkerId id, csched::Resources cap, csched::Resources alloc = {},
+                   csched::WorkerStatus st = csched::WorkerStatus::ALIVE) {
+  csched::Worker w;
   w.id = id;
   w.capacity = cap;
   w.allocated = alloc;
@@ -153,42 +153,42 @@ kestrel::Worker LW(kestrel::WorkerId id, kestrel::Resources cap, kestrel::Resour
 }
 
 TEST(LeastLoaded, PicksTheLeastLoadedWorkerThatFits) {
-  using kestrel::testing_util::R;
+  using csched::testing_util::R;
   // loads (dominant share): w1 0.6, w2 0.2, w3 0.1 but w3 cannot fit the job.
-  std::vector<kestrel::Worker> ws = {LW(1, R(1000, 1000), R(600, 100)),
+  std::vector<csched::Worker> ws = {LW(1, R(1000, 1000), R(600, 100)),
                                      LW(2, R(1000, 1000), R(100, 200)),
                                      LW(3, R(1000, 1000), R(100, 950))};
-  kestrel::LeastLoadedPolicy p;
+  csched::LeastLoadedPolicy p;
   EXPECT_EQ(p.Select(R(300, 100), ws), 2u);
 }
 
 TEST(LeastLoaded, LoadIsTheDominantShareNormalizedPerWorker) {
-  using kestrel::testing_util::R;
+  using csched::testing_util::R;
   // Big worker 50% busy on memory vs small worker 40% busy on CPU: small wins.
-  std::vector<kestrel::Worker> ws = {LW(1, R(8000, 8000), R(0, 4000)),
+  std::vector<csched::Worker> ws = {LW(1, R(8000, 8000), R(0, 4000)),
                                      LW(2, R(1000, 1000), R(400, 0))};
-  EXPECT_NEAR(kestrel::LeastLoadedPolicy::Load(ws[0]), 0.5, 1e-12);
-  EXPECT_NEAR(kestrel::LeastLoadedPolicy::Load(ws[1]), 0.4, 1e-12);
-  kestrel::LeastLoadedPolicy p;
+  EXPECT_NEAR(csched::LeastLoadedPolicy::Load(ws[0]), 0.5, 1e-12);
+  EXPECT_NEAR(csched::LeastLoadedPolicy::Load(ws[1]), 0.4, 1e-12);
+  csched::LeastLoadedPolicy p;
   EXPECT_EQ(p.Select(R(100, 100), ws), 2u);
 }
 
 TEST(LeastLoaded, SpreadsWhereBestFitPacks) {
-  using kestrel::testing_util::R;
-  std::vector<kestrel::Worker> ws = {LW(1, R(1000, 1000), R(500, 500)), LW(2, R(1000, 1000))};
-  kestrel::LeastLoadedPolicy ll;
-  kestrel::BestFitPolicy bf;
+  using csched::testing_util::R;
+  std::vector<csched::Worker> ws = {LW(1, R(1000, 1000), R(500, 500)), LW(2, R(1000, 1000))};
+  csched::LeastLoadedPolicy ll;
+  csched::BestFitPolicy bf;
   EXPECT_EQ(ll.Select(R(100, 100), ws), 2u);  // the empty worker
   EXPECT_EQ(bf.Select(R(100, 100), ws), 1u);  // the fuller worker
 }
 
 TEST(LeastLoaded, SkipsNonAliveAndTiesGoToLowestId) {
-  using kestrel::testing_util::R;
-  std::vector<kestrel::Worker> ws = {LW(5, R(1000, 1000), {}, kestrel::WorkerStatus::SUSPECT),
+  using csched::testing_util::R;
+  std::vector<csched::Worker> ws = {LW(5, R(1000, 1000), {}, csched::WorkerStatus::SUSPECT),
                                      LW(6, R(1000, 1000)), LW(7, R(1000, 1000))};
-  kestrel::LeastLoadedPolicy p;
+  csched::LeastLoadedPolicy p;
   EXPECT_EQ(p.Select(R(100, 100), ws), 6u);
-  EXPECT_STREQ(kestrel::MakePolicy("ll")->Name(), "least-loaded");
+  EXPECT_STREQ(csched::MakePolicy("ll")->Name(), "least-loaded");
 }
 
 }  // namespace

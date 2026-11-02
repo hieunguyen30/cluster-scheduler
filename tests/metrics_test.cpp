@@ -8,8 +8,8 @@
 #include "cluster_harness.h"
 #include "control/metrics.h"
 
-using namespace kestrel;
-using namespace kestrel::testing_util;
+using namespace csched;
+using namespace csched::testing_util;
 
 namespace {
 
@@ -37,7 +37,7 @@ std::string HttpGet(int port, const std::string& path) {
   return resp.substr(0, eol) + "\n" + resp.substr(body + 4);
 }
 
-// Value of the first sample whose line starts with `series` (e.g. kestrel_jobs{state="X"}).
+// Value of the first sample whose line starts with `series` (e.g. csched_jobs{state="X"}).
 double Sample(const std::string& text, const std::string& series) {
   size_t pos = 0;
   while ((pos = text.find(series + " ", pos)) != std::string::npos) {
@@ -50,7 +50,7 @@ double Sample(const std::string& text, const std::string& series) {
 }
 
 TEST(Metrics, ExposesClusterStateAndHistograms) {
-  std::string wal = ::testing::TempDir() + "kestrel_metrics_wal_" + std::to_string(::getpid());
+  std::string wal = ::testing::TempDir() + "csched_metrics_wal_" + std::to_string(::getpid());
   std::remove(wal.c_str());
   Harness h({}, wal);
   h.StartControl();
@@ -68,21 +68,21 @@ TEST(Metrics, ExposesClusterStateAndHistograms) {
 
   std::string out = HttpGet(port, "/metrics");
   EXPECT_EQ(out.substr(0, out.find('\n')), "HTTP/1.1 200 OK");
-  EXPECT_EQ(Sample(out, "kestrel_jobs{state=\"SUCCEEDED\"}"), 3);
-  EXPECT_EQ(Sample(out, "kestrel_jobs{state=\"RUNNING\"}"), 1);
-  EXPECT_EQ(Sample(out, "kestrel_pending_jobs"), 1);
-  EXPECT_EQ(Sample(out, "kestrel_workers{status=\"alive\"}"), 1);
-  EXPECT_EQ(Sample(out, "kestrel_workers{status=\"dead\"}"), 0);
-  EXPECT_NEAR(Sample(out, "kestrel_cluster_cpu_allocation_ratio"), 1000.0 / 4000.0, 1e-6);
-  EXPECT_NEAR(Sample(out, "kestrel_cluster_memory_allocation_ratio"), 2048.0 / 8192.0, 1e-6);
-  EXPECT_EQ(Sample(out, "kestrel_jobs_submitted_total"), 5);
+  EXPECT_EQ(Sample(out, "csched_jobs{state=\"SUCCEEDED\"}"), 3);
+  EXPECT_EQ(Sample(out, "csched_jobs{state=\"RUNNING\"}"), 1);
+  EXPECT_EQ(Sample(out, "csched_pending_jobs"), 1);
+  EXPECT_EQ(Sample(out, "csched_workers{status=\"alive\"}"), 1);
+  EXPECT_EQ(Sample(out, "csched_workers{status=\"dead\"}"), 0);
+  EXPECT_NEAR(Sample(out, "csched_cluster_cpu_allocation_ratio"), 1000.0 / 4000.0, 1e-6);
+  EXPECT_NEAR(Sample(out, "csched_cluster_memory_allocation_ratio"), 2048.0 / 8192.0, 1e-6);
+  EXPECT_EQ(Sample(out, "csched_jobs_submitted_total"), 5);
   // 4 jobs were placed once; the unplaceable one is not in the latency histogram.
-  EXPECT_EQ(Sample(out, "kestrel_scheduling_latency_seconds_count"), 4);
-  EXPECT_EQ(Sample(out, "kestrel_scheduling_latency_seconds_bucket{le=\"+Inf\"}"), 4);
-  EXPECT_GT(Sample(out, "kestrel_wal_frames_total"), 0);
-  EXPECT_GT(Sample(out, "kestrel_wal_append_latency_seconds_count"), 0);
-  EXPECT_EQ(Sample(out, "kestrel_wal_poisoned"), 0);
-  EXPECT_NE(out.find("# TYPE kestrel_scheduling_latency_seconds histogram"), std::string::npos);
+  EXPECT_EQ(Sample(out, "csched_scheduling_latency_seconds_count"), 4);
+  EXPECT_EQ(Sample(out, "csched_scheduling_latency_seconds_bucket{le=\"+Inf\"}"), 4);
+  EXPECT_GT(Sample(out, "csched_wal_frames_total"), 0);
+  EXPECT_GT(Sample(out, "csched_wal_append_latency_seconds_count"), 0);
+  EXPECT_EQ(Sample(out, "csched_wal_poisoned"), 0);
+  EXPECT_NE(out.find("# TYPE csched_scheduling_latency_seconds histogram"), std::string::npos);
 
   EXPECT_EQ(HttpGet(port, "/healthz"), "HTTP/1.1 200 OK\nok\n");
   EXPECT_EQ(HttpGet(port, "/nope").substr(0, 22), "HTTP/1.1 404 Not Found");
@@ -91,11 +91,11 @@ TEST(Metrics, ExposesClusterStateAndHistograms) {
   h.agents["w1"]->Stop();
   ASSERT_TRUE(WaitFor([&] { return h.StatusOf("w1") == WorkerStatus::DEAD; }));
   out = HttpGet(port, "/metrics");
-  EXPECT_EQ(Sample(out, "kestrel_workers{status=\"dead\"}"), 1);
-  EXPECT_EQ(Sample(out, "kestrel_jobs_lost_total"), 1);
-  EXPECT_EQ(Sample(out, "kestrel_jobs_rescheduled_total"), 1);
-  EXPECT_EQ(Sample(out, "kestrel_pending_jobs"), 2);
-  EXPECT_EQ(Sample(out, "kestrel_cluster_cpu_allocation_ratio"), 0);  // no alive capacity
+  EXPECT_EQ(Sample(out, "csched_workers{status=\"dead\"}"), 1);
+  EXPECT_EQ(Sample(out, "csched_jobs_lost_total"), 1);
+  EXPECT_EQ(Sample(out, "csched_jobs_rescheduled_total"), 1);
+  EXPECT_EQ(Sample(out, "csched_pending_jobs"), 2);
+  EXPECT_EQ(Sample(out, "csched_cluster_cpu_allocation_ratio"), 0);  // no alive capacity
 }
 
 TEST(Metrics, EndpointSurvivesJunkAndSlowClients) {
@@ -119,7 +119,7 @@ TEST(Metrics, EndpointSurvivesJunkAndSlowClients) {
     ::close(fd2);
   }
   EXPECT_EQ(HttpGet(port, "/healthz"), "HTTP/1.1 200 OK\nok\n");
-  EXPECT_EQ(Sample(HttpGet(port, "/metrics"), "kestrel_pending_jobs"), 0);
+  EXPECT_EQ(Sample(HttpGet(port, "/metrics"), "csched_pending_jobs"), 0);
 }
 
 }  // namespace

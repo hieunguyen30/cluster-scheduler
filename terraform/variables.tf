@@ -11,13 +11,13 @@ variable "region" {
 
 variable "cluster_name" {
   type    = string
-  default = "kestrel"
+  default = "cluster-scheduler"
 }
 
 variable "repository_id" {
-  description = "Artifact Registry repository for the Kestrel image."
+  description = "Artifact Registry repository for the cluster-scheduler image."
   type        = string
-  default     = "kestrel"
+  default     = "cluster-scheduler"
 }
 
 variable "github_owner" {

@@ -2,16 +2,16 @@
 # Real-process control-plane crash test: SIGKILL the control plane mid-run, restart it from its
 # WAL, and verify no job is lost or run twice. Usage: scripts/demo_restart.sh [build-dir]
 set -euo pipefail
-B="${1:-$HOME/kestrel-build/plain}/src"
+B="${1:-$HOME/csched-build/plain}/src"
 PORT="${PORT:-17100}"
 WORK="$(mktemp -d)"
 RUNS="$WORK/runs.txt"
 cleanup() { kill $(jobs -p) 2>/dev/null || true; wait 2>/dev/null || true; rm -rf "$WORK"; }
 trap cleanup EXIT
-CTL="$B/kestrelctl --control 127.0.0.1:$PORT"
+CTL="$B/cschedctl --control 127.0.0.1:$PORT"
 
 start_control() {
-  "$B/kestrel_control" --listen 127.0.0.1:$PORT --wal-path "$WORK/kestrel.wal" \
+  "$B/csched_control" --listen 127.0.0.1:$PORT --wal-path "$WORK/csched.wal" \
       --suspect-after-ms 1500 --dead-after-ms 3000 2>>"$WORK/control.log" &
   CP=$!
   sleep 0.7
@@ -19,7 +19,7 @@ start_control() {
 
 start_control
 for n in a b c; do
-  "$B/kestrel_worker" --control 127.0.0.1:$PORT --name worker-$n --cpu-millis 2000 \
+  "$B/csched_worker" --control 127.0.0.1:$PORT --name worker-$n --cpu-millis 2000 \
       --heartbeat-ms 200 2>"$WORK/$n.log" &
 done
 sleep 1

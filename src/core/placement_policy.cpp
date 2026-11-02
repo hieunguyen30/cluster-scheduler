@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace kestrel {
+namespace csched {
 
 std::optional<WorkerId> RoundRobinPolicy::Select(const Resources& request,
                                                  std::span<const Worker> workers) {
@@ -77,4 +77,4 @@ std::unique_ptr<PlacementPolicy> MakePolicy(std::string_view name) {
   return nullptr;
 }
 
-}  // namespace kestrel
+}  // namespace csched

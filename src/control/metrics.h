@@ -10,9 +10,9 @@
 #include "control/control_plane.h"
 #include "wal/wal.h"
 
-namespace kestrel {
+namespace csched {
 
-// Renders every Kestrel metric in Prometheus exposition format. `wal` may be null.
+// Renders every cluster-scheduler metric in Prometheus exposition format. `wal` may be null.
 std::string RenderMetrics(ControlPlane& cp, const Wal* wal);
 
 // Serves GET /metrics (text/plain; version=0.0.4) and GET /healthz on a TCP port.
@@ -33,4 +33,4 @@ class MetricsServer {
   std::thread thread_;
 };
 
-}  // namespace kestrel
+}  // namespace csched

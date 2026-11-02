@@ -5,24 +5,24 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: kestrel-worker-small
+  name: cluster-scheduler-worker-small
 spec:
   replicas: 1
   selector:
-    matchLabels: {app.kubernetes.io/name: kestrel-worker, kestrel/size: small}
+    matchLabels: {app.kubernetes.io/name: cluster-scheduler-worker, cluster-scheduler/size: small}
   template:
     metadata:
-      labels: {app.kubernetes.io/name: kestrel-worker, kestrel/size: small}
+      labels: {app.kubernetes.io/name: cluster-scheduler-worker, cluster-scheduler/size: small}
     spec:
       terminationGracePeriodSeconds: 10
       securityContext: {runAsUser: 10001, runAsNonRoot: true}
       containers:
         - name: worker
-          image: kestrel
+          image: cluster-scheduler
           imagePullPolicy: IfNotPresent
-          command: ["kestrel_worker"]
+          command: ["csched_worker"]
           args:
-            - --control=kestrel-control:7000
+            - --control=cluster-scheduler-control:7000
             - --name=$(POD_NAME)
             - --cpu-millis=2000
             - --mem-mib=8192
@@ -37,24 +37,24 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: kestrel-worker-medium
+  name: cluster-scheduler-worker-medium
 spec:
   replicas: 1
   selector:
-    matchLabels: {app.kubernetes.io/name: kestrel-worker, kestrel/size: medium}
+    matchLabels: {app.kubernetes.io/name: cluster-scheduler-worker, cluster-scheduler/size: medium}
   template:
     metadata:
-      labels: {app.kubernetes.io/name: kestrel-worker, kestrel/size: medium}
+      labels: {app.kubernetes.io/name: cluster-scheduler-worker, cluster-scheduler/size: medium}
     spec:
       terminationGracePeriodSeconds: 10
       securityContext: {runAsUser: 10001, runAsNonRoot: true}
       containers:
         - name: worker
-          image: kestrel
+          image: cluster-scheduler
           imagePullPolicy: IfNotPresent
-          command: ["kestrel_worker"]
+          command: ["csched_worker"]
           args:
-            - --control=kestrel-control:7000
+            - --control=cluster-scheduler-control:7000
             - --name=$(POD_NAME)
             - --cpu-millis=4000
             - --mem-mib=16384
@@ -69,24 +69,24 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: kestrel-worker-large
+  name: cluster-scheduler-worker-large
 spec:
   replicas: 1
   selector:
-    matchLabels: {app.kubernetes.io/name: kestrel-worker, kestrel/size: large}
+    matchLabels: {app.kubernetes.io/name: cluster-scheduler-worker, cluster-scheduler/size: large}
   template:
     metadata:
-      labels: {app.kubernetes.io/name: kestrel-worker, kestrel/size: large}
+      labels: {app.kubernetes.io/name: cluster-scheduler-worker, cluster-scheduler/size: large}
     spec:
       terminationGracePeriodSeconds: 10
       securityContext: {runAsUser: 10001, runAsNonRoot: true}
       containers:
         - name: worker
-          image: kestrel
+          image: cluster-scheduler
           imagePullPolicy: IfNotPresent
-          command: ["kestrel_worker"]
+          command: ["csched_worker"]
           args:
-            - --control=kestrel-control:7000
+            - --control=cluster-scheduler-control:7000
             - --name=$(POD_NAME)
             - --cpu-millis=8000
             - --mem-mib=32768

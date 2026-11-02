@@ -6,8 +6,8 @@
 #include "sim/simulator.h"
 #include "sim/workload.h"
 
-using namespace kestrel;
-using namespace kestrel::sim;
+using namespace csched;
+using namespace csched::sim;
 
 namespace {
 

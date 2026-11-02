@@ -21,7 +21,7 @@
 #include "trace/google_trace.h"
 #include "trace/replay_builder.h"
 
-using namespace kestrel;
+using namespace csched;
 
 namespace {
 

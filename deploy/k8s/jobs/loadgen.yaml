@@ -1,10 +1,10 @@
 # One-shot load generator Job. Edit args (or `kubectl create -f` after sed) per experiment.
-# The result line is the last line of the pod log: `kubectl logs job/kestrel-loadgen`.
+# The result line is the last line of the pod log: `kubectl logs job/cluster-scheduler-loadgen`.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: kestrel-loadgen
-  namespace: kestrel
+  name: cluster-scheduler-loadgen
+  namespace: cluster-scheduler
 spec:
   backoffLimit: 0
   ttlSecondsAfterFinished: 3600
@@ -14,11 +14,11 @@ spec:
       securityContext: {runAsUser: 10001, runAsNonRoot: true}
       containers:
         - name: loadgen
-          image: kestrel
+          image: cluster-scheduler
           imagePullPolicy: IfNotPresent
-          command: ["kestrel_loadgen"]
+          command: ["csched_loadgen"]
           args:
-            - --control=kestrel-control:7000
+            - --control=cluster-scheduler-control:7000
             - --seed=1
             - --jobs=200
             - --workers=9

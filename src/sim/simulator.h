@@ -11,7 +11,7 @@
 
 #include "sim/workload.h"
 
-namespace kestrel::sim {
+namespace csched::sim {
 
 struct SimResult {
   std::string policy;
@@ -53,4 +53,4 @@ SimResult RunSimulation(std::string_view policy, uint64_t seed, const std::vecto
 // Nearest-rank percentile (p in (0,1]) of an unsorted vector.
 TimeUs Percentile(std::vector<TimeUs> values, double p);
 
-}  // namespace kestrel::sim
+}  // namespace csched::sim

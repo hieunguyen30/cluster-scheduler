@@ -22,7 +22,7 @@
 
 #include "core/cluster_state.h"
 
-namespace kestrel {
+namespace csched {
 
 struct WorkerConfig {
   std::string name;
@@ -93,4 +93,4 @@ class WorkerAgent {
   std::thread hb_thread_, reaper_thread_;
 };
 
-}  // namespace kestrel
+}  // namespace csched

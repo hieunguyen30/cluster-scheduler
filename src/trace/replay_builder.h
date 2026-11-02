@@ -8,7 +8,7 @@
 #include "sim/replay.h"
 #include "trace/trace_source.h"
 
-namespace kestrel::trace {
+namespace csched::trace {
 
 struct MachineSample {
   std::vector<size_t> machines;   // indices into TraceWindow::machines
@@ -45,4 +45,4 @@ struct BuildStats {
 sim::ReplayInput BuildReplayInput(const TraceWindow& w, const MachineSample& s, double compression,
                                   BuildStats* stats);
 
-}  // namespace kestrel::trace
+}  // namespace csched::trace

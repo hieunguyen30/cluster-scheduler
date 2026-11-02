@@ -3,8 +3,8 @@
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export KUBECONFIG="$ROOT/.tools/kubeconfig"
 export PATH="$ROOT/.tools/bin:$PATH"
-K="kubectl -n kestrel"
-$K logs kestrel-control-0 > /tmp/ctl.log
+K="kubectl -n cluster-scheduler"
+$K logs cluster-scheduler-control-0 > /tmp/ctl.log
 grep -nE 'wal opened|recovered' /tmp/ctl.log | cut -c1-160
 echo "--- registrations after recovery (only workers that reported something)"
 grep -E 'worker registered' /tmp/ctl.log | grep -vE 'reported_running=0 kill=0' | cut -c1-175 | head -20

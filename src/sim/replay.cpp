@@ -12,7 +12,7 @@
 #include "sim/rng.h"
 #include "sim/simulator.h"  // Percentile
 
-namespace kestrel::sim {
+namespace csched::sim {
 
 namespace {
 
@@ -342,4 +342,4 @@ ReplayResult RunReplay(const ReplayInput& in, const ReplayOptions& opt) {
   return res;
 }
 
-}  // namespace kestrel::sim
+}  // namespace csched::sim

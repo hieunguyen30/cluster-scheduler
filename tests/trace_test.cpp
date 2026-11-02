@@ -16,8 +16,8 @@
 #include "trace/gz_lines.h"
 #include "trace/replay_builder.h"
 
-using namespace kestrel;
-using namespace kestrel::trace;
+using namespace csched;
+using namespace csched::trace;
 
 namespace {
 
@@ -52,7 +52,7 @@ enum { SUBMIT, SCHEDULE, EVICT, FAIL, FINISH, KILL, LOST, UPDATE_PENDING };
 class TraceFixture : public ::testing::Test {
  protected:
   void SetUp() override {
-    dir_ = ::testing::TempDir() + "kestrel_trace_" + std::to_string(::getpid()) + "_" +
+    dir_ = ::testing::TempDir() + "csched_trace_" + std::to_string(::getpid()) + "_" +
            ::testing::UnitTest::GetInstance()->current_test_info()->name();
     ::mkdir(dir_.c_str(), 0755);
     ::mkdir((dir_ + "/task_events").c_str(), 0755);
@@ -157,7 +157,7 @@ const TraceJob* Find(const TraceWindow& w, uint64_t job, uint32_t task) {
 }
 
 TEST(GzLines, ReadsLinesAndSplitsCsv) {
-  std::string p = ::testing::TempDir() + "kestrel_gz_" + std::to_string(::getpid()) + ".gz";
+  std::string p = ::testing::TempDir() + "csched_gz_" + std::to_string(::getpid()) + ".gz";
   WriteGz(p, {"a,b,,d", "", "x"});
   GzLineReader r(p);
   ASSERT_TRUE(r.ok());
@@ -251,7 +251,9 @@ TEST_F(TraceFixture, MachinesStateAtWindowStartAndEventsInside) {
   EXPECT_EQ(w.stats.machines_without_capacity, 1u);  // 102
   ASSERT_EQ(w.machines.size(), 3u);                  // 101, 103, and 104 which joins later
   for (const TraceMachine& m : w.machines) {
-    if (m.id == 101) EXPECT_EQ(m.capacity, (Resources{500000, 500000}));  // UPDATE not applied
+    if (m.id == 101) {
+      EXPECT_EQ(m.capacity, (Resources{500000, 500000}));  // UPDATE not applied
+    }
     if (m.id == 104) {
       EXPECT_FALSE(m.alive_at_start);
       EXPECT_EQ(m.added_at, 1150 * S);
@@ -323,7 +325,7 @@ TEST(GoogleWindows, PresetsMatchTheBrief) {
 // scripts/trace_inspect.py (Python, separate parser).
 TEST(RealTrace, WindowARemovalCountMatchesIndependentScan) {
   GoogleWindowConfig c;
-  c.data_dir = KESTREL_TRACE_DIR;
+  c.data_dir = CSCHED_TRACE_DIR;
   ASSERT_TRUE(GoogleWindowPreset("A", &c));
   FILE* probe = std::fopen((c.data_dir + "/machine_events/part-00000-of-00001.csv.gz").c_str(), "rb");
   if (probe == nullptr) GTEST_SKIP() << "trace not downloaded into " << c.data_dir;
@@ -353,7 +355,7 @@ namespace {
 
 // Regression: removed machines must not all be registered first (see docs/BUGS.md).
 TEST(Sampling, RemovedMachinesAreNotRegisteredFirst) {
-  using namespace kestrel::trace;
+  using namespace csched::trace;
   TraceWindow w;
   w.start = 0;
   w.end = 100;
@@ -389,9 +391,9 @@ namespace {
 // End to end on the real trace (skipped without data/): window A with its real machine removals,
 // best-fit, a fixed sample. Every job completes and commits exactly one FINISH.
 TEST(RealTrace, WindowAWithRealRemovalsCompletesEveryJobExactlyOnce) {
-  using namespace kestrel::trace;
+  using namespace csched::trace;
   GoogleWindowConfig c;
-  c.data_dir = KESTREL_TRACE_DIR;
+  c.data_dir = CSCHED_TRACE_DIR;
   ASSERT_TRUE(GoogleWindowPreset("A", &c));
   FILE* probe = std::fopen((c.data_dir + "/machine_events/part-00000-of-00001.csv.gz").c_str(), "rb");
   if (probe == nullptr) GTEST_SKIP() << "trace not downloaded into " << c.data_dir;
@@ -400,11 +402,11 @@ TEST(RealTrace, WindowAWithRealRemovalsCompletesEveryJobExactlyOnce) {
   ASSERT_TRUE(r.ok());
   MachineSample s = SampleMachines(r.value(), 100, 1);
   BuildStats bs;
-  kestrel::sim::ReplayInput in = BuildReplayInput(r.value(), s, 60.0, &bs);
-  kestrel::sim::ReplayOptions o;
+  csched::sim::ReplayInput in = BuildReplayInput(r.value(), s, 60.0, &bs);
+  csched::sim::ReplayOptions o;
   o.policy = "best-fit";
   o.failures.enabled = true;
-  kestrel::sim::ReplayResult res = kestrel::sim::RunReplay(in, o);
+  csched::sim::ReplayResult res = csched::sim::RunReplay(in, o);
   EXPECT_EQ(res.removals_applied, 14u);
   EXPECT_GT(res.lost_attempts, 0u);
   EXPECT_EQ(res.completed, in.jobs.size());

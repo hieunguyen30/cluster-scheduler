@@ -10,7 +10,7 @@
 
 #include "core/model.h"
 
-namespace kestrel {
+namespace csched {
 
 class PlacementPolicy {
  public:
@@ -73,4 +73,4 @@ class BestFitPolicy : public PlacementPolicy {
 // nullptr if unknown.
 std::unique_ptr<PlacementPolicy> MakePolicy(std::string_view name);
 
-}  // namespace kestrel
+}  // namespace csched

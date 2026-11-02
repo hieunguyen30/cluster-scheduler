@@ -16,11 +16,11 @@
 
 #include "control/control_plane.h"
 #include "control/grpc_server.h"
-#include "kestrel.grpc.pb.h"
+#include "csched.grpc.pb.h"
 #include "wal/wal.h"
 #include "worker/worker_agent.h"
 
-namespace kestrel::testing_util {
+namespace csched::testing_util {
 
 inline bool WaitFor(const std::function<bool()>& pred,
                     std::chrono::milliseconds timeout = std::chrono::seconds(30),
@@ -34,10 +34,10 @@ inline bool WaitFor(const std::function<bool()>& pred,
 }
 
 // Sanitizer builds are several times slower, which delays heartbeats and can trip a short dead
-// timeout. KESTREL_TIME_SCALE (set by scripts/build.sh for asan/tsan) stretches every failure-
+// timeout. CSCHED_TIME_SCALE (set by scripts/build.sh for asan/tsan) stretches every failure-
 // detection threshold and every sleep that is compared against one. Heartbeat period is unscaled.
 inline double TimeScale() {
-  const char* e = std::getenv("KESTREL_TIME_SCALE");
+  const char* e = std::getenv("CSCHED_TIME_SCALE");
   double s = e ? std::atof(e) : 1.0;
   return s >= 1.0 ? s : 1.0;
 }
@@ -212,4 +212,4 @@ class Harness {
   std::map<std::string, WorkerAgent*> agents;  // latest agent per worker name
 };
 
-}  // namespace kestrel::testing_util
+}  // namespace csched::testing_util

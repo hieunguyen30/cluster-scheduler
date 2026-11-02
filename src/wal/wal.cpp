@@ -12,11 +12,11 @@
 
 #include "common/log.h"
 
-namespace kestrel {
+namespace csched {
 
 namespace {
 
-constexpr char kMagic[4] = {'K', 'W', 'A', 'L'};
+constexpr char kMagic[4] = {'C', 'S', 'W', 'L'};
 constexpr uint32_t kVersion = 1;
 constexpr size_t kFileHeaderSize = 8;
 constexpr size_t kFrameHeaderSize = 12;  // len | crc32c(len) | crc32c(payload)
@@ -264,7 +264,7 @@ Result<std::unique_ptr<Wal>> Wal::Open(const std::string& path, WalOptions opts,
     ::close(fd);
     return Open(path, opts, recovered, info);
   }
-  if (std::memcmp(data.data(), kMagic, 4) != 0) return fail("not a Kestrel WAL (bad magic)");
+  if (std::memcmp(data.data(), kMagic, 4) != 0) return fail("not a cluster-scheduler WAL (bad magic)");
   const char* hp = data.data() + 4;
   uint32_t version = 0;
   GetU32(hp, data.data() + data.size(), &version);
@@ -280,7 +280,7 @@ Result<std::unique_ptr<Wal>> Wal::Open(const std::string& path, WalOptions opts,
     }
     const char* p = data.data() + off;
     const char* end = data.data() + data.size();
-    uint32_t len, hdr_crc, payload_crc;
+    uint32_t len = 0, hdr_crc = 0, payload_crc = 0;  // always set: 12 bytes were checked above
     GetU32(p, end, &len);
     GetU32(p, end, &hdr_crc);
     GetU32(p, end, &payload_crc);
@@ -375,4 +375,4 @@ Status Wal::Append(std::span<const Record> records) {
   return Status::Ok();
 }
 
-}  // namespace kestrel
+}  // namespace csched

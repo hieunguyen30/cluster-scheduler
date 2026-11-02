@@ -9,7 +9,7 @@
 
 #include "core/types.h"
 
-namespace kestrel::trace {
+namespace csched::trace {
 
 // Traces publish resources normalized so the largest machine is 1.0. The scheduler counts in
 // integers, so 1.0 maps to this many units (enough to keep the trace's ~1e-6 precision).
@@ -84,4 +84,4 @@ class TraceSource {
   virtual Result<TraceWindow> Load() = 0;
 };
 
-}  // namespace kestrel::trace
+}  // namespace csched::trace

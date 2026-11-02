@@ -5,7 +5,7 @@
 #include <cstdio>
 #include <mutex>
 
-namespace kestrel::log {
+namespace csched::log {
 
 namespace {
 std::atomic<Level> g_level{Level::INFO};
@@ -52,4 +52,4 @@ void Write(Level l, const char* component, const std::string& msg,
   std::fputs(line.c_str(), stderr);
 }
 
-}  // namespace kestrel::log
+}  // namespace csched::log

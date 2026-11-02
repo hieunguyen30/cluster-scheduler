@@ -6,7 +6,7 @@
 
 #include "core/model.h"
 
-namespace kestrel::sim {
+namespace csched::sim {
 
 struct JobClass {
   std::string name;
@@ -46,4 +46,4 @@ TimeUs MeanInterarrival(const WorkloadConfig& cfg);
 // Inter-arrival gaps are uniform in [0, 2*mean] (integer-only; no libm).
 std::vector<SimJob> GenerateWorkload(const WorkloadConfig& cfg);
 
-}  // namespace kestrel::sim
+}  // namespace csched::sim

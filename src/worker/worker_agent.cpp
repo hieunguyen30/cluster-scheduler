@@ -12,12 +12,12 @@
 #include <cstring>
 
 #include "common/log.h"
-#include "kestrel.grpc.pb.h"
+#include "csched.grpc.pb.h"
 #include "rpc/convert.h"
 
 extern char** environ;
 
-namespace kestrel {
+namespace csched {
 
 class WorkerAgent::Rpc {
  public:
@@ -336,4 +336,4 @@ void WorkerAgent::KillAllAndReap() {
   dying_.clear();
 }
 
-}  // namespace kestrel
+}  // namespace csched

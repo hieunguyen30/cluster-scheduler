@@ -19,7 +19,7 @@ resource "google_artifact_registry_repository" "images" {
   location      = var.region
   repository_id = var.repository_id
   format        = "DOCKER"
-  description   = "Kestrel container images"
+  description   = "cluster-scheduler container images"
 
   # Keep storage cost bounded: only the 5 newest versions of each image are kept.
   cleanup_policies {
@@ -42,7 +42,7 @@ resource "google_artifact_registry_repository" "images" {
 
 # Autopilot: no node pools to size or pay for while idle; billing is per pod resource request.
 # Managed Service for Prometheus collection is always on for Autopilot (>= 1.25).
-resource "google_container_cluster" "kestrel" {
+resource "google_container_cluster" "cluster-scheduler" {
   name     = var.cluster_name
   location = var.region
 
@@ -78,8 +78,8 @@ resource "google_artifact_registry_repository_iam_member" "build_push" {
 # is configured, because the trigger needs the Cloud Build GitHub app connection.
 resource "google_cloudbuild_trigger" "ci" {
   count       = var.github_owner == "" || var.github_repo == "" ? 0 : 1
-  name        = "kestrel-ci"
-  description = "Build, test (ASan/TSan) and push Kestrel"
+  name        = "cluster-scheduler-ci"
+  description = "Build, test (ASan/TSan) and push cluster-scheduler"
   location    = "global"
   filename    = "cloudbuild.yaml"
 
@@ -102,7 +102,7 @@ resource "google_cloudbuild_trigger" "ci" {
 }
 
 # Cloud Monitoring dashboard over the PromQL series Managed Prometheus ingests from /metrics.
-resource "google_monitoring_dashboard" "kestrel" {
+resource "google_monitoring_dashboard" "cluster-scheduler" {
   dashboard_json = file("${path.module}/dashboard.json")
   depends_on     = [google_project_service.enabled]
 }

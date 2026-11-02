@@ -1,7 +1,7 @@
-// kestrelctl: command-line client.
-//   kestrelctl [--control host:port] submit --cpu 500 --mem 256 [--attempts 3] [--request-id K]
+// cschedctl: command-line client.
+//   cschedctl [--control host:port] submit --cpu 500 --mem 256 [--attempts 3] [--request-id K]
 //                                           [--wait] -- cmd arg...
-//   kestrelctl get ID | list [--state RUNNING] | cancel ID | workers | wait ID [--timeout-s 60]
+//   cschedctl get ID | list [--state RUNNING] | cancel ID | workers | wait ID [--timeout-s 60]
 #include <grpcpp/grpcpp.h>
 
 #include <chrono>
@@ -9,9 +9,9 @@
 #include <thread>
 
 #include "common/flags.h"
-#include "kestrel.grpc.pb.h"
+#include "csched.grpc.pb.h"
 
-using namespace kestrel;
+using namespace csched;
 
 namespace {
 
@@ -60,7 +60,7 @@ int main(int argc, char** argv) {
   Flags f(argc, argv, {"wait"});
   const auto& pos = f.positional();
   if (pos.empty()) {
-    std::fprintf(stderr, "usage: kestrelctl [--control host:port] submit|get|list|cancel|workers|wait ...\n");
+    std::fprintf(stderr, "usage: cschedctl [--control host:port] submit|get|list|cancel|workers|wait ...\n");
     return 2;
   }
   auto channel = grpc::CreateChannel(f.Str("control", "127.0.0.1:7000"), grpc::InsecureChannelCredentials());

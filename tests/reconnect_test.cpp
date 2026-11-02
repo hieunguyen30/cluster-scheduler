@@ -7,8 +7,8 @@
 #include "cluster_harness.h"
 #include "tcp_proxy.h"
 
-using namespace kestrel;
-using namespace kestrel::testing_util;
+using namespace csched;
+using namespace csched::testing_util;
 using Clock = std::chrono::steady_clock;
 
 namespace {

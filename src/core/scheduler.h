@@ -7,7 +7,7 @@
 #include "core/cluster_state.h"
 #include "core/placement_policy.h"
 
-namespace kestrel {
+namespace csched {
 
 class Scheduler {
  public:
@@ -24,4 +24,4 @@ class Scheduler {
   std::unique_ptr<PlacementPolicy> policy_;
 };
 
-}  // namespace kestrel
+}  // namespace csched

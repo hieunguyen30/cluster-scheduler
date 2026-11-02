@@ -7,7 +7,7 @@
 #include <string>
 #include <utility>
 
-namespace kestrel::log {
+namespace csched::log {
 
 enum class Level { DEBUG = 0, INFO, WARN, ERROR };
 
@@ -25,4 +25,4 @@ std::string S(T v) {
   return std::to_string(v);
 }
 
-}  // namespace kestrel::log
+}  // namespace csched::log

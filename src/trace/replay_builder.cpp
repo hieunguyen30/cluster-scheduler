@@ -6,7 +6,7 @@
 
 #include "sim/rng.h"
 
-namespace kestrel::trace {
+namespace csched::trace {
 
 namespace {
 
@@ -155,4 +155,4 @@ sim::ReplayInput BuildReplayInput(const TraceWindow& w, const MachineSample& s, 
   return in;
 }
 
-}  // namespace kestrel::trace
+}  // namespace csched::trace

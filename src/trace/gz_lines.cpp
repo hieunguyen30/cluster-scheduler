@@ -2,7 +2,7 @@
 
 #include <zlib.h>
 
-namespace kestrel::trace {
+namespace csched::trace {
 
 GzLineReader::GzLineReader(const std::string& path) {
   gzFile f = gzopen(path.c_str(), "rb");
@@ -49,4 +49,4 @@ void SplitCsv(std::string_view line, std::vector<std::string_view>* fields) {
   }
 }
 
-}  // namespace kestrel::trace
+}  // namespace csched::trace

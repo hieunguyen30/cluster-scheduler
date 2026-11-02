@@ -15,7 +15,7 @@
 #include <thread>
 #include <vector>
 
-namespace kestrel::testing_util {
+namespace csched::testing_util {
 
 class TcpProxy {
  public:
@@ -109,4 +109,4 @@ class TcpProxy {
   std::vector<std::thread> conns_;
 };
 
-}  // namespace kestrel::testing_util
+}  // namespace csched::testing_util

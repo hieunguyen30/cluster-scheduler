@@ -5,8 +5,8 @@
 #include "sim/replay.h"
 #include "sim/rng.h"
 
-using namespace kestrel;
-using namespace kestrel::sim;
+using namespace csched;
+using namespace csched::sim;
 
 namespace {
 

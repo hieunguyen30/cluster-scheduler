@@ -4,7 +4,7 @@
 # Raw output: results/trace_placement.txt; summary: results/trace_placement.md
 set -euo pipefail
 cd "$(dirname "$0")/.."
-BIN="${CSCHED_BIN:-$HOME/kestrel-build/plain/src}"
+BIN="${CSCHED_BIN:-$HOME/csched-build/plain/src}"
 SEEDS="${SEEDS:-5}"
 OUT=results/trace_placement.txt
 mkdir -p results

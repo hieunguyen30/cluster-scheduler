@@ -1,5 +1,5 @@
-// kestrel_walbench: WAL append latency/throughput for each fsync mode, single writer.
-//   kestrel_walbench --dir /tmp --records 3000 [--args 4]
+// csched_walbench: WAL append latency/throughput for each fsync mode, single writer.
+//   csched_walbench --dir /tmp --records 3000 [--args 4]
 // Every record is a realistic SUBMIT (~150 bytes). Numbers depend entirely on the filesystem and
 // disk under --dir; the output echoes the directory so it can be recorded with the result.
 #include <algorithm>
@@ -11,7 +11,7 @@
 #include "common/flags.h"
 #include "wal/wal.h"
 
-using namespace kestrel;
+using namespace csched;
 using Clock = std::chrono::steady_clock;
 
 namespace {
@@ -32,7 +32,7 @@ int main(int argc, char** argv) {
               "max_us", "MB/s");
   for (auto [name, mode] : {std::pair{"every", WalSync::EVERY}, std::pair{"interval", WalSync::INTERVAL},
                             std::pair{"none", WalSync::NONE}}) {
-    const std::string path = dir + "/kestrel_walbench.wal";
+    const std::string path = dir + "/csched_walbench.wal";
     std::filesystem::remove(path);
     std::vector<Record> recovered;
     WalOptions o;

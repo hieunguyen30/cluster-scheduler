@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace kestrel {
+namespace csched {
 
 class Flags {
  public:
@@ -55,4 +55,4 @@ class Flags {
   std::vector<std::string> positional_;
 };
 
-}  // namespace kestrel
+}  // namespace csched

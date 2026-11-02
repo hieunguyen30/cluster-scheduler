@@ -1,4 +1,4 @@
-// kestrel_worker: the Kestrel worker agent process.
+// csched_worker: the cluster-scheduler worker agent process.
 #include <signal.h>
 #include <unistd.h>
 
@@ -9,13 +9,13 @@
 #include "common/log.h"
 #include "worker/worker_agent.h"
 
-using namespace kestrel;
+using namespace csched;
 
 int main(int argc, char** argv) {
   Flags f(argc, argv);
   if (f.Has("help") || !f.Has("control")) {
     std::fprintf(stderr,
-                 "usage: kestrel_worker --control host:port [--name NAME] [--cpu-millis 4000]\n"
+                 "usage: csched_worker --control host:port [--name NAME] [--cpu-millis 4000]\n"
                  "                      [--mem-mib 8192] [--heartbeat-ms 1000] [--log-dir DIR]\n"
                  "                      [--log-level debug|info|warn]\n");
     return 2;

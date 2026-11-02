@@ -1,6 +1,6 @@
 #include "core/scheduler.h"
 
-namespace kestrel {
+namespace csched {
 
 std::vector<JobId> Scheduler::RunPass(ClusterState& state, TimeUs now) {
   std::vector<JobId> placed;
@@ -14,4 +14,4 @@ std::vector<JobId> Scheduler::RunPass(ClusterState& state, TimeUs now) {
   return placed;
 }
 
-}  // namespace kestrel
+}  // namespace csched

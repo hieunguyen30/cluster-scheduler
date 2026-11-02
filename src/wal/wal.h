@@ -1,6 +1,6 @@
 // Write-ahead log.
 //
-// File layout:   "KWAL" u32 version=1  then frames:
+// File layout:   "CSWL" u32 version=1  then frames:
 //   frame := u32 payload_len | u32 crc32c(payload) | payload          (little endian)
 //   payload := u32 record_count | record*                              (one Journal::Append call)
 // One frame per Append means a batch (e.g. all LOST records for a dead worker) is atomic: after a
@@ -26,7 +26,7 @@
 #include "common/histogram.h"
 #include "core/model.h"
 
-namespace kestrel {
+namespace csched {
 
 enum class WalSync {
   EVERY,     // fdatasync before every Append returns: acknowledged == durable (default)
@@ -93,4 +93,4 @@ class Wal : public Journal {
   bool dirty_ = false;
 };
 
-}  // namespace kestrel
+}  // namespace csched

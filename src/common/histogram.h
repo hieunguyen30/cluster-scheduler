@@ -5,7 +5,7 @@
 #include <mutex>
 #include <vector>
 
-namespace kestrel {
+namespace csched {
 
 class Histogram {
  public:
@@ -60,4 +60,4 @@ class Histogram {
   double max_ = 0;
 };
 
-}  // namespace kestrel
+}  // namespace csched

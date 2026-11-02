@@ -9,7 +9,7 @@
 
 #include "trace/trace_source.h"
 
-namespace kestrel::trace {
+namespace csched::trace {
 
 struct GoogleWindowConfig {
   std::string data_dir = "data";
@@ -34,4 +34,4 @@ class GoogleTraceSource : public TraceSource {
   GoogleWindowConfig cfg_;
 };
 
-}  // namespace kestrel::trace
+}  // namespace csched::trace

@@ -5,7 +5,7 @@
 #   results/trace_failures_compression.txt   best-fit, seed 1, compression 1 / 10 / 60
 set -euo pipefail
 cd "$(dirname "$0")/.."
-BIN="${CSCHED_BIN:-$HOME/kestrel-build/plain/src}"
+BIN="${CSCHED_BIN:-$HOME/csched-build/plain/src}"
 SEEDS="${SEEDS:-5}"
 POL=best-fit,first-fit,least-loaded,round-robin
 OUT=results/trace_failures.txt

@@ -1,23 +1,23 @@
 # Shared helpers for exp_b/exp_c: start a real local cluster with the default timings
 # (heartbeat 1 s, SUSPECT 3 s, DEAD 5 s). Source this file; do not execute it.
-B="${KESTREL_BIN:-$HOME/kestrel-build/plain/src}"
+B="${CSCHED_BIN:-$HOME/csched-build/plain/src}"
 now() { date +%s.%N; }
 elapsed() { awk -v a="$1" -v b="$2" 'BEGIN{printf "%.3f", b-a}'; }
 
 cluster_up() {  # cluster_up <wal|nowal> ; sets PORT WORK CP_PID CTL RUNS and WORKER_PIDS[]
   PORT="${PORT:-$((20000 + RANDOM % 20000))}"
   WORK="$(mktemp -d)"; RUNS="$WORK/runs.txt"; : > "$RUNS"
-  CTL="$B/kestrelctl --control 127.0.0.1:$PORT"
+  CTL="$B/cschedctl --control 127.0.0.1:$PORT"
   CP_ARGS=(--listen 127.0.0.1:$PORT --metrics-port 0 --log-level warn)
-  [ "${1:-wal}" = wal ] && CP_ARGS+=(--wal-path "$WORK/kestrel.wal" --wal-sync every)
-  "$B/kestrel_control" "${CP_ARGS[@]}" 2>>"$WORK/control.log" &
+  [ "${1:-wal}" = wal ] && CP_ARGS+=(--wal-path "$WORK/csched.wal" --wal-sync every)
+  "$B/csched_control" "${CP_ARGS[@]}" 2>>"$WORK/control.log" &
   CP_PID=$!
   sleep 0.6
   cpus=(2000 4000 8000); mems=(8192 16384 32768); WORKER_PIDS=()
   for i in $(seq 0 8); do
     # setsid: each agent leads its own process group, so one `kill -9 -PGID` is a "node failure"
     # that takes the agent AND its job processes down together.
-    setsid "$B/kestrel_worker" --control 127.0.0.1:$PORT --name "w$i" --cpu-millis "${cpus[$((i % 3))]}" \
+    setsid "$B/csched_worker" --control 127.0.0.1:$PORT --name "w$i" --cpu-millis "${cpus[$((i % 3))]}" \
         --mem-mib "${mems[$((i % 3))]}" --heartbeat-ms 1000 --log-level warn 2>"$WORK/w$i.log" &
     WORKER_PIDS+=($!)
   done

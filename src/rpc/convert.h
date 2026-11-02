@@ -2,9 +2,9 @@
 #pragma once
 
 #include "core/cluster_state.h"
-#include "kestrel.pb.h"
+#include "csched.pb.h"
 
-namespace kestrel::rpc {
+namespace csched::rpc {
 
 inline Resources FromProto(const v1::Resources& r) { return {r.cpu_millis(), r.mem_mib()}; }
 inline void ToProto(const Resources& r, v1::Resources* out) {
@@ -90,4 +90,4 @@ std::vector<CompletedReport> CompletedFrom(const Req& req) {
   return v;
 }
 
-}  // namespace kestrel::rpc
+}  // namespace csched::rpc

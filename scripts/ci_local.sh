@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 echo "== test-asan (build fails if any test fails)"
-docker build --target test-asan -t kestrel-test-asan . 2>&1 | tail -4
+docker build --target test-asan -t cluster-scheduler-test-asan . 2>&1 | tail -4
 echo "== tsan: build image, then run tests with seccomp unconfined"
-docker build --target tsan -t kestrel-test-tsan . 2>&1 | tail -2
-docker run --rm --security-opt seccomp=unconfined kestrel-test-tsan 2>&1 | tail -6
+docker build --target tsan -t cluster-scheduler-test-tsan . 2>&1 | tail -2
+docker run --rm --security-opt seccomp=unconfined cluster-scheduler-test-tsan 2>&1 | tail -6

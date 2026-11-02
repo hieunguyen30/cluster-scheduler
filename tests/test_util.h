@@ -6,7 +6,7 @@
 
 #include "core/cluster_state.h"
 
-namespace kestrel::testing_util {
+namespace csched::testing_util {
 
 inline Resources R(int64_t cpu, int64_t mem) { return Resources{cpu, mem}; }
 
@@ -47,4 +47,4 @@ class RecordingJournal : public Journal {
   bool fail = false;
 };
 
-}  // namespace kestrel::testing_util
+}  // namespace csched::testing_util

@@ -8,7 +8,7 @@
 
 #include "core/types.h"
 
-namespace kestrel {
+namespace csched {
 
 struct JobSpec {
   std::string command;
@@ -90,4 +90,4 @@ class Journal {
   virtual Status Append(std::span<const Record> records) = 0;
 };
 
-}  // namespace kestrel
+}  // namespace csched

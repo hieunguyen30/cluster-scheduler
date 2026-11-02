@@ -8,8 +8,8 @@
 
 #include "cluster_harness.h"
 
-using namespace kestrel;
-using namespace kestrel::testing_util;
+using namespace csched;
+using namespace csched::testing_util;
 using std::chrono::milliseconds;
 using std::chrono::seconds;
 using Clock = std::chrono::steady_clock;
@@ -18,7 +18,7 @@ namespace {
 
 std::string Tmp(const std::string& name) {
   static int n = 0;
-  std::string p = ::testing::TempDir() + "kestrel_rs_" + name + "_" + std::to_string(::getpid()) +
+  std::string p = ::testing::TempDir() + "csched_rs_" + name + "_" + std::to_string(::getpid()) +
                   "_" + std::to_string(n++);
   std::remove(p.c_str());
   return p;

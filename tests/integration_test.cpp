@@ -7,8 +7,8 @@
 #include "cluster_harness.h"
 #include "test_util.h"
 
-using namespace kestrel;
-using namespace kestrel::testing_util;
+using namespace csched;
+using namespace csched::testing_util;
 
 namespace {
 
@@ -117,7 +117,7 @@ TEST(Integration, CancelRunningJobKillsTheProcess) {
   h.StartControl();
   h.AddWorker("w1");
   ASSERT_TRUE(h.WaitForWorkers(1));
-  std::string pidfile = ::testing::TempDir() + "kestrel_cancel_pid";
+  std::string pidfile = ::testing::TempDir() + "csched_cancel_pid";
   std::remove(pidfile.c_str());
   JobId j = h.Sh("echo $$ > " + pidfile + "; sleep 60");
   ASSERT_TRUE(h.WaitState(j, JobState::RUNNING));

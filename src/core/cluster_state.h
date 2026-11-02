@@ -13,7 +13,7 @@
 
 #include "core/model.h"
 
-namespace kestrel {
+namespace csched {
 
 // A job a worker reports as running (heartbeat / register).
 struct RunningReport {
@@ -139,4 +139,4 @@ class ClusterState {
   Counters counters_;
 };
 
-}  // namespace kestrel
+}  // namespace csched

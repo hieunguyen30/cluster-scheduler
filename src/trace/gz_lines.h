@@ -5,7 +5,7 @@
 #include <string_view>
 #include <vector>
 
-namespace kestrel::trace {
+namespace csched::trace {
 
 class GzLineReader {
  public:
@@ -26,4 +26,4 @@ class GzLineReader {
 // Splits on commas. The trace format guarantees fields contain no commas, quotes or newlines.
 void SplitCsv(std::string_view line, std::vector<std::string_view>* fields);
 
-}  // namespace kestrel::trace
+}  // namespace csched::trace

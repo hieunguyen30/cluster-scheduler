@@ -133,7 +133,8 @@ failure rate is 70-160 times the real cluster's (DESIGN section 3.3). Same M and
 
 (The FINISH counts add up 5 seeds: e.g. 5 x 13,891 = 69,455 in A.)
 
-**Exactly once:** across all 60 failure runs (3 windows x 4 policies x 5 seeds) no job committed
+**Exactly once:** across all 60 failure runs (3 windows x 4 policies x 5 seeds), 955,320 of
+955,320 job completions were committed exactly once (`scripts/count_finishes.py`): no job committed
 more than one FINISH, and nothing was declared DEAD that had not been removed. Every rerun was
 deduplicated by the assignment generation: completions from killed attempts were dropped.
 

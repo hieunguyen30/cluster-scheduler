@@ -1,9 +1,9 @@
-// kestrel_loadgen: replays the simulator's seeded synthetic workload against a REAL cluster.
+// csched_loadgen: replays the simulator's seeded synthetic workload against a REAL cluster.
 //
-//   kestrel_loadgen --control host:7000 --seed 1 --jobs 300 --workers 9 --load 0.85 \
-//                   --time-scale 10 --csv jobs.csv --label best-fit
+//   csched_loadgen --control host:7000 --seed 1 --jobs 300 --workers 9 --load 0.85
+//                  --time-scale 10 --csv jobs.csv --label best-fit
 //
-// The workload (classes, durations, arrival gaps) is exactly what `kestrel_sim` generates for the
+// The workload (classes, durations, arrival gaps) is exactly what `csched_sim` generates for the
 // same seed/workers/load; `--time-scale F` divides every duration and gap by F so a run takes
 // seconds, not hours. Job bodies are `sleep <seconds>`. The tool submits at the scaled arrival
 // times, samples cluster state every 100 ms, waits for every job and prints a summary line using
@@ -19,11 +19,11 @@
 #include <thread>
 
 #include "common/flags.h"
-#include "kestrel.grpc.pb.h"
+#include "csched.grpc.pb.h"
 #include "sim/simulator.h"
 #include "sim/workload.h"
 
-using namespace kestrel;
+using namespace csched;
 using Clock = std::chrono::steady_clock;
 
 namespace {
@@ -60,7 +60,7 @@ int main(int argc, char** argv) {
   auto channel = grpc::CreateChannel(addr, grpc::InsecureChannelCredentials());
   auto stub = v1::SchedulerService::NewStub(channel);
 
-  std::printf("# kestrel_loadgen label=%s seed=%llu jobs=%d workers=%d load=%.3f time_scale=%.1f "
+  std::printf("# csched_loadgen label=%s seed=%llu jobs=%d workers=%d load=%.3f time_scale=%.1f "
               "control=%s\n",
               label.c_str(), static_cast<unsigned long long>(seed), njobs, nworkers, load, scale,
               addr.c_str());

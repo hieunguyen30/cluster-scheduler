@@ -9,7 +9,7 @@
 #include "core/cluster_state.h"
 #include "core/scheduler.h"
 
-namespace kestrel::sim {
+namespace csched::sim {
 
 namespace {
 
@@ -171,4 +171,4 @@ SimResult RunSimulation(std::string_view policy_name, uint64_t seed,
   return res;
 }
 
-}  // namespace kestrel::sim
+}  // namespace csched::sim

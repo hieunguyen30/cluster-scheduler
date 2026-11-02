@@ -11,14 +11,14 @@
 #include "test_util.h"
 #include "wal/wal.h"
 
-using namespace kestrel;
-using namespace kestrel::testing_util;
+using namespace csched;
+using namespace csched::testing_util;
 
 namespace {
 
 std::string TempPath(const std::string& tag) {
   static std::atomic<int> n{0};
-  std::string p = ::testing::TempDir() + "kestrel_wal_" + tag + "_" + std::to_string(::getpid()) +
+  std::string p = ::testing::TempDir() + "csched_wal_" + tag + "_" + std::to_string(::getpid()) +
                   "_" + std::to_string(n++);
   std::remove(p.c_str());
   return p;
@@ -257,7 +257,7 @@ TEST(Wal, RejectsForeignFilesAndFutureVersions) {
   OpenAll(path, nullptr, &st);
   EXPECT_FALSE(st.ok());
   std::string path2 = TempPath("version");
-  Spit(path2, std::string("KWAL") + std::string("\x09\x00\x00\x00", 4));
+  Spit(path2, std::string("CSWL") + std::string("\x09\x00\x00\x00", 4));
   OpenAll(path2, nullptr, &st);
   EXPECT_FALSE(st.ok());
 }

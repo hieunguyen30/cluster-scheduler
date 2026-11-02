@@ -12,11 +12,11 @@ JOBS=40
 submit_batch $JOBS 500 10 "c-$REP"
 sleep 4
 N_RUN_BEFORE=$($CTL list --state RUNNING | wc -l)
-WAL_BYTES=$(stat -c %s "$WORK/kestrel.wal")
+WAL_BYTES=$(stat -c %s "$WORK/csched.wal")
 kill -9 "$CP_PID"
 wait "$CP_PID" 2>/dev/null
 T0=$(now)
-"$B/kestrel_control" "${CP_ARGS[@]}" 2>>"$WORK/control.log" &
+"$B/csched_control" "${CP_ARGS[@]}" 2>>"$WORK/control.log" &
 CP_PID=$!
 T_SERVE=""; T_ALIVE=""
 for _ in $(seq 1 1200); do

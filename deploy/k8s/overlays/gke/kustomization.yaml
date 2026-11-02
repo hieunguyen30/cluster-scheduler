@@ -1,5 +1,5 @@
 # GKE Autopilot. The image reference is set by scripts/gke_deploy.sh
-# (`kustomize edit set image kestrel=REGION-docker.pkg.dev/PROJECT/kestrel/kestrel:TAG`).
+# (`kustomize edit set image cluster-scheduler=REGION-docker.pkg.dev/PROJECT/cluster-scheduler/cluster-scheduler:TAG`).
 # Workers start at 0 replicas and the whole thing is meant to be scaled to 0 when idle
 # (scripts/gke_scale.sh): Autopilot bills per pod resource request while pods exist.
 apiVersion: kustomize.config.k8s.io/v1beta1
@@ -8,7 +8,7 @@ resources:
   - ../../base
   - podmonitoring.yaml
 patches:
-  - target: {kind: StatefulSet, name: kestrel-control}
+  - target: {kind: StatefulSet, name: cluster-scheduler-control}
     patch: |-
       - op: replace
         path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
@@ -16,7 +16,7 @@ patches:
       - op: add
         path: /spec/volumeClaimTemplates/0/spec/storageClassName
         value: standard-rwo
-  - target: {kind: Deployment, name: "kestrel-worker-.*"}
+  - target: {kind: Deployment, name: "cluster-scheduler-worker-.*"}
     patch: |-
       - op: replace
         path: /spec/replicas

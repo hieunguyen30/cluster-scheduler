@@ -1,7 +1,6 @@
 # Design
 
-Decisions and reasoning for cluster-scheduler. Written as the work happens; sections marked
-TODO are filled in by later phases.
+Decisions and reasoning for cluster-scheduler, written as the work happened.
 
 ## 1. Input: Google ClusterData2011_2 trace
 
@@ -299,4 +298,81 @@ real-trace runs both check that no job ever commits two FINISH records.
   I/O; those were tested on real processes earlier (worker kills, frozen agents, control-plane
   `kill -9`, black-holed connections).
 
-## 5. System overview and decisions (TODO, Phase 4)
+## 5. System overview and decisions
+
+### 5.1 Diagram
+
+```mermaid
+flowchart LR
+  subgraph clients
+    CLI[cschedctl / csched_loadgen]
+  end
+  subgraph control["csched_control (one process, one mutex)"]
+    API[gRPC handlers] --> CS[(ClusterState<br/>jobs, workers, FIFO queue)]
+    SCH[scheduler thread<br/>PlacementPolicy] --> CS
+    DET[failure detector thread] --> CS
+    CS -->|append + fdatasync<br/>before apply| WAL[(write-ahead log)]
+    CS --> MET[/metrics/]
+  end
+  CLI -->|Submit / Get / List / Cancel| API
+  W1[csched_worker] <-->|Register / Heartbeat<br/>replies: assignments, kills, acks| API
+  W2[csched_worker] <--> API
+  subgraph replay["trace replay (trace_bench)"]
+    TR[(data/*.csv.gz)] --> TS[TraceSource<br/>GoogleTraceSource] --> RB[replay_builder<br/>sample M, compress time] --> RE[replay engine<br/>virtual clock]
+  end
+  RE -->|same code| CS
+```
+
+### 5.2 Data flow
+
+* **Live system:** a client submits a job; the handler validates it, appends a SUBMIT record to the
+  WAL (fsync), applies it, replies. The scheduler thread wakes, takes the queue head and asks the
+  policy for a machine; an ASSIGN record is journaled and applied. The worker learns about the
+  assignment in its next heartbeat reply, runs it as a subprocess, reports RUNNING and later the
+  result in heartbeats until acknowledged; a FINISH record is journaled only if the result's
+  generation is current.
+* **Trace replay:** `GoogleTraceSource` streams task and machine events, keeps tasks that are
+  submitted and finished in the window, and produces jobs (submit time, runtime, normalized
+  request), machines and machine events. `replay_builder` samples M machines and compresses time.
+  The replay engine turns arrivals, completions, heartbeats, detector ticks and machine REMOVE/ADD
+  into calls on the same `ClusterState`, `Scheduler` and policies, with an in-memory journal that
+  counts committed FINISH records.
+
+### 5.3 Decisions and trade-offs
+
+| Decision | Alternative | Why this one, and what it costs |
+|---|---|---|
+| One coarse mutex around all state | fine-grained locks, sharded state | every multi-step transition is trivially atomic; costs throughput (fsync runs under it) and lets a slow fsync freeze heartbeat handling (mitigated by detector self-monitoring) |
+| Journal every mutation before applying it, replay through the same apply code | snapshot only; apply then log | replay cannot drift from live behaviour; costs one fsync per mutation (~255/s on the test disk) |
+| Workers pull work in heartbeat replies | control plane pushes, or watches | idempotent re-sends make lost messages harmless and workers stateless to the control plane; costs up to one heartbeat of dispatch latency |
+| Epoch per registration + generation per assignment | leases with clocks | fences zombie workers and zombie results without trusting clocks; gives at-least-once execution with exactly one committed result |
+| Strict FIFO, no backfill | backfill, priorities | simple and starvation-free; head-of-line blocking dominates waiting time on the trace (section 3) |
+| One trace task = one job | one trace job = one gang of tasks | the scheduler places single-machine requests; gang semantics would need all-or-nothing placement |
+| Replay only the successful attempt of each task | replay Google's evictions/failures too | evictions are Google-scheduler artefacts (preemption, over-commit) that a FIFO, non-preemptive scheduler cannot reproduce |
+| Drop tasks without a FINISH in window + next part | keep them as unbounded jobs | no runtime exists for them; biases the workload towards short tasks (section 1.4) |
+| Calibrate M with first-fit to 70% bottleneck utilization | offered load; 80% target | offered load overstated load; 80% needed runaway queues (section 3.2) |
+| Include every removed machine in the sample | uniform sample | Phase 3 sees all real removals; raises the failure rate 70-160x |
+| Treat every REMOVE as a crash | model maintenance as a drain | the trace does not distinguish them; overstates failure cost |
+| Compress time by F, keep real heartbeat settings | scale heartbeats down | keeps the real-system settings meaningful; makes trace-time recovery F times slower, reported as such |
+
+### 5.4 What I would change at 10x
+
+At 10x the machines (the whole ~12,500-machine cell) and 10x the job rate:
+
+* **Placement cost.** Every placement scans all machines (O(M)). Index machines by free capacity
+  (bucketed by dominant share, or a tree keyed on free CPU/memory) so a placement is O(log M).
+* **Head-of-line blocking.** Add backfill (let smaller jobs behind a blocked head run when they
+  cannot delay it), then priority queues; the trace's priority column is already parsed.
+* **The global lock and fsync.** Group-commit the WAL (one fsync for many records, acknowledged
+  after the fsync, outside the lock), then shard state by machine pool so detectors and schedulers
+  do not contend on one mutex.
+* **Durability and availability.** Replace the single WAL with a replicated log (Raft); the
+  `Journal` interface is the seam. Add snapshots and log truncation so restart time stops growing
+  with history.
+* **Dispatch latency.** Stream assignments to workers instead of piggybacking on 1 s heartbeats.
+* **Failure handling.** Distinguish drains from crashes (no rerun needed for a drained machine);
+  adapt detection timeouts to observed heartbeat jitter; rate-limit mass rescheduling when many
+  machines disappear at once.
+* **Evaluation.** Replay longer windows (and keep long-running tasks with a censored runtime) so the
+  workload is not limited to short tasks; add a stranded-capacity metric to test the hypothesis in
+  section 3.4.

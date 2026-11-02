@@ -3,8 +3,8 @@
 #include "sim/rng.h"
 #include "test_util.h"
 
-using namespace kestrel;
-using namespace kestrel::testing_util;
+using namespace csched;
+using namespace csched::testing_util;
 
 namespace {
 

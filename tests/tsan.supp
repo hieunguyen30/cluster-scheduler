@@ -11,6 +11,6 @@ race:grpc_event_engine::posix_engine::Epoll1Poller
 # are gRPC-internal; our own request objects are local to the calling thread.
 race:grpc::internal::CallOpSet
 # gRPC reconnect path: TCP connector state shared between gRPC's event-engine and global-timer
-# threads. The stacks contain no Kestrel frames at all.
+# threads. The stacks contain no cluster-scheduler frames at all.
 race:grpc_tcp_client_create_from_prepared_fd
-# POLICY: a report that has a kestrel:: frame is never suppressed; it gets fixed.
+# POLICY: a report that has a csched:: frame is never suppressed; it gets fixed.

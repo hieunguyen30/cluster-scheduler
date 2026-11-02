@@ -4,7 +4,7 @@
 
 #include "common/log.h"
 
-namespace kestrel {
+namespace csched {
 
 namespace {
 TimeUs WallClockUs() {
@@ -231,4 +231,4 @@ void ControlPlane::WithState(const std::function<void(const ClusterState&)>& fn)
   fn(state_);
 }
 
-}  // namespace kestrel
+}  // namespace csched
