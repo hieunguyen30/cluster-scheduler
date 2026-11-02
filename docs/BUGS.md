@@ -34,3 +34,21 @@ One dated entry per real bug: symptom, cause, fix, and how it is tested.
   leading slash, so git applies it in every directory, including `docs/`.
 * **Fix:** anchored the private-note patterns to the root (`/DESIGN.md`), and added `data/` so
   trace files can never be committed. Verified with `git check-ignore -v`.
+
+## 2026-11-02: replay over-reported utilization when the window ended idle
+
+* **Symptom:** `Replay.UtilizationOnlyCountsTheReportingWindow` measured 0.50 for a job using half
+  a machine for half the window (expected 0.25).
+* **Cause:** allocation was integrated only between events. After the last event nothing
+  integrated the rest of the window, so an idle tail was simply missing from the average.
+* **Fix:** integration is a function called before each event batch and once more up to the window
+  end after the loop.
+* **Test:** the test above, written with the expected value worked out by hand before running it.
+
+## 2026-11-02: trace loader took a task's priority from its last event, not its scheduled attempt
+
+* **Symptom:** a fixture task submitted and scheduled at priority 2 was loaded with priority 0.
+* **Cause:** every event overwrote the stored priority, including the FINISH row.
+* **Fix:** priority (like the resource request) is captured at the final SCHEDULE, i.e. what the
+  replayed attempt ran with. Priority is not used for placement, so no benchmark was affected.
+* **Test:** `TraceFixture.ParsesTimesRuntimesRequestsAndPriority`.

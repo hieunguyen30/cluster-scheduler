@@ -28,3 +28,8 @@ kestrel_integration_test(restart_tests restart_test.cpp)
 kestrel_integration_test(metrics_tests metrics_test.cpp)
 kestrel_integration_test(control_plane_tests control_plane_test.cpp)
 kestrel_integration_test(reconnect_tests reconnect_test.cpp)
+
+# Trace input and replay engine. The real-trace test reads data/ if present and skips otherwise.
+kestrel_test(trace_tests trace_test.cpp replay_test.cpp)
+target_link_libraries(trace_tests PRIVATE kestrel_trace)
+target_compile_definitions(trace_tests PRIVATE KESTREL_TRACE_DIR="${PROJECT_SOURCE_DIR}/data")

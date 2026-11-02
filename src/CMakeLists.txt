@@ -13,7 +13,8 @@ target_link_libraries(kestrel_wal PUBLIC kestrel_core kestrel_common)
 
 add_library(kestrel_sim_lib STATIC
   sim/workload.cpp
-  sim/simulator.cpp)
+  sim/simulator.cpp
+  sim/replay.cpp)
 target_link_libraries(kestrel_sim_lib PUBLIC kestrel_core)
 
 add_executable(kestrel_sim sim/sim_main.cpp)
@@ -73,3 +74,14 @@ target_include_directories(kestrel_loadgen PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_executable(kestrel_walbench cli/walbench.cpp)
 target_link_libraries(kestrel_walbench PRIVATE kestrel_wal)
+
+# ---- real-trace input ---------------------------------------------------------------------
+find_package(ZLIB REQUIRED)
+add_library(kestrel_trace STATIC
+  trace/gz_lines.cpp
+  trace/google_trace.cpp
+  trace/replay_builder.cpp)
+target_link_libraries(kestrel_trace PUBLIC kestrel_sim_lib ZLIB::ZLIB)
+
+add_executable(trace_bench cli/trace_bench.cpp)
+target_link_libraries(trace_bench PRIVATE kestrel_trace)
