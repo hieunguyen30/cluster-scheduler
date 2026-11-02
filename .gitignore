@@ -4,7 +4,10 @@ out/
 *.wal
 .tools/
 
-# Private notes: kept on disk, not in the repository
-DESIGN.md
-DECISIONS.md
-INTERVIEW_PREP.md
+# Trace data: never committed (downloaded separately; see README)
+data/
+
+# Private notes in the repo root only (the leading slash keeps docs/DESIGN.md tracked)
+/DESIGN.md
+/DECISIONS.md
+/INTERVIEW_PREP.md
