@@ -343,6 +343,8 @@ ReplayResult RunReplay(const ReplayInput& in, const ReplayOptions& opt) {
   res.wait_p99 = Percentile(waits, 0.99);
   for (TimeUs w : waits) res.wait_max = std::max(res.wait_max, w);
   if (!waits.empty()) res.wait_mean = wait_sum / static_cast<double>(waits.size());
+  res.escalated_passes = scheduler.escalated_passes();
+  res.head_blocked_max = scheduler.head_blocked_max();
   return res;
 }
 

@@ -23,7 +23,7 @@ void Usage() {
                "                       [--wal-interval-ms 10] [--metrics-port 9090 (0 = off)]\n"
                "                       [--recovery-grace-ms 10000]\n"
                "                       [--backfill none|reserve|greedy] [--backfill-depth 0 (all)]\n"
-               "                       [--fresh-heartbeat-ms 0 (off)]\n");
+               "                       [--fresh-heartbeat-ms 0 (off)] [--escalate-after-ms 0 (off)]\n");
   std::exit(2);
 }
 }  // namespace
@@ -56,6 +56,7 @@ int main(int argc, char** argv) {
   if (!backfill) Usage();
   cfg.scheduler.backfill = *backfill;
   cfg.scheduler.backfill_depth = static_cast<size_t>(f.Int("backfill-depth", 0));
+  cfg.scheduler.escalate_after = f.Int("escalate-after-ms", 0) * kMillisecond;
   // Workers heartbeat every second; leave room for jitter and a slow control plane.
   cfg.scheduler.fresh_heartbeat = f.Int("fresh-heartbeat-ms", 0) * kMillisecond;
 

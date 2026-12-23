@@ -240,6 +240,44 @@ What this shows:
 * Not measured: EASY backfill (needs runtime estimates, DESIGN 6.1); the cost of a longer
   backfill scan on the live control plane (the replay does not time passes).
 
+### Fixing the tail: age-based escalation (`escalate_after`)
+
+Why the maximum got worse was measured, not assumed. A new metric, the longest any one head sat
+blocked, showed that `reserve` already protects the head: about 2 minutes at most in window B
+(seed 1: 116 s with the reservation, 1544 s without it). So the tail is not a head stuck behind
+small jobs. It is large jobs queued *behind* other large heads: each large head drains only its
+one reserved machine, so a run of them is served slowly and the jobs behind them age before they
+ever reach the head. A first attempt (stop backfilling once a head had been blocked for T) never
+fired, for that reason.
+
+The fix keys on the head's age instead: while the blocked head has waited at least T since
+submission, no backfill, so every machine drains toward it as under FIFO. The head is the oldest
+pending job, so this bounds every job's wait. No runtime estimates (DECISIONS D53).
+
+Same windows, seeds and M as above; 4 policies x 5 seeds = 20 runs per row; change against FIFO
+with the same policy and seed, [runs improved / 20]. Full table: `results/trace_escalate.md`.
+
+| Window | config | wait p50 | wait p95 | wait p99 | **wait max** | wait mean |
+|---|---|---|---|---|---|---|
+| A | reserve | -79% [20] | -18% [20] | -3% [19] | **+6% [0]** | -63% [20] |
+| A | reserve, T=1200 s | -61% [20] | +0% [8] | -0% [9] | **+0% [9]** | -23% [20] |
+| A | reserve, T=2400 s | -79% [20] | +0% [8] | -0% [9] | **+2% [8]** | -48% [20] |
+| B | reserve | -85% [20] | -18% [19] | -6% [16] | **+30% [0]** | -56% [20] |
+| B | reserve, T=1200 s | -70% [20] | -19% [20] | -12% [20] | **-7% [20]** | -47% [20] |
+| B | reserve, T=2400 s | -84% [20] | -19% [20] | -9% [19] | **+25% [2]** | -55% [20] |
+| C | reserve | 0 s in both | -79% [20] | -35% [20] | **+1% [7]** | -58% [20] |
+| C | reserve, T=1200 s | 0 s in both | -79% [20] | -35% [20] | **-1% [14]** | -57% [20] |
+
+* **Window B, T = 1200 s: better than FIFO on every percentile, worst case included, in 20 of
+  20 runs**, while keeping most of the median gain (-70% instead of -85%). Plain `reserve` made
+  the maximum worse in all 20.
+* **T is a dial, not a free win.** In A (heavily overloaded; FIFO p95 is ~4.4 hours) the backlog
+  is always older than T, so escalation is on most of the time: it removes the +6% maximum but
+  also gives back the p95 gain. At T = 600 s, A and B collapse to roughly FIFO (median -1% and
+  -4%). In C the load is light and T >= 1200 s rarely fires.
+* The threshold is in trace seconds; the right T depends on the workload's job lengths and load,
+  so in production it would be a tuned SLO-style setting, not a constant.
+
 ### Heartbeat-freshness filter, failures on (real REMOVEs)
 
 Sum over 4 policies x 5 seeds = 20 runs per row; filter = place only on machines that

@@ -72,8 +72,12 @@ void ControlPlane::SchedulerLoop() {
     for (JobId id : scheduler_.RunPass(state_, now)) {
       const Job* j = state_.FindJob(id);
       const Worker* w = state_.FindWorker(j->assigned_worker);
-      if (j->attempts == 1)  // first placement only: reschedules would double count one job
-        sched_latency_.Observe(static_cast<double>(now - j->submitted) / 1e6);
+      if (j->attempts == 1) {  // first placement only: reschedules would double count one job
+        const double wait_s = static_cast<double>(now - j->submitted) / 1e6;
+        sched_latency_.Observe(wait_s);
+        queue_wait_[ClassifySize(j->spec.request)].Observe(wait_s);
+        if (fit_at_submit_.erase(id) > 0) sched_latency_fit_.Observe(wait_s);
+      }
       log::Write(log::Level::INFO, "sched", "assigned",
                  {{"job", log::S(id)},
                   {"worker", log::S(j->assigned_worker)},
@@ -126,11 +130,34 @@ void ControlPlane::DetectorLoop() {
   }
 }
 
+// Size classes for the queue-wait SLI. Matches the load generator's job classes: "small"
+// (100m/128Mi) -> small, "medium" (500m/1Gi) -> medium, "large", "cpu-heavy", "mem-heavy" -> large.
+ControlPlane::SizeClass ControlPlane::ClassifySize(const Resources& r) {
+  if (r.cpu_millis >= 2000 || r.mem_mib >= 4096) return kLarge;
+  if (r.cpu_millis <= 250 && r.mem_mib <= 256) return kSmall;
+  return kMedium;
+}
+
+const char* ControlPlane::SizeClassName(SizeClass c) {
+  switch (c) {
+    case kSmall: return "small";
+    case kMedium: return "medium";
+    default: return "large";
+  }
+}
+
 Result<JobId> ControlPlane::SubmitJob(JobSpec spec) {
   std::lock_guard<std::mutex> lk(mu_);
   if (spec.max_attempts <= 0) spec.max_attempts = cfg_.default_max_attempts;
+  const Resources request = spec.request;
   auto r = state_.Submit(std::move(spec), cfg_.clock());
   if (r.ok()) {
+    for (const Worker& w : state_.Workers()) {
+      if (w.status == WorkerStatus::ALIVE && request.FitsIn(w.Free())) {
+        fit_at_submit_.insert(r.value());
+        break;
+      }
+    }
     log::Write(log::Level::INFO, "api", "job submitted", {{"job", log::S(r.value())}});
     WakeScheduler();
   }
@@ -163,6 +190,7 @@ Status ControlPlane::CancelJob(JobId id) {
   std::lock_guard<std::mutex> lk(mu_);
   Status s = state_.Cancel(id, cfg_.clock());
   if (s.ok()) {
+    fit_at_submit_.erase(id);
     log::Write(log::Level::INFO, "api", "job cancelled", {{"job", log::S(id)}});
     WakeScheduler();  // capacity may have been freed
   }

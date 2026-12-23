@@ -81,6 +81,8 @@ struct ReplayResult {
   TimeUs wait_p50 = 0, wait_p95 = 0, wait_p99 = 0, wait_max = 0;
   double wait_mean = 0;
   size_t max_queue_depth = 0;
+  uint64_t escalated_passes = 0;  // passes that skipped backfill (SchedulerOptions::escalate_after)
+  TimeUs head_blocked_max = 0;    // longest any one queue head sat blocked
 
   // ---- failures (zero when disabled) ----
   size_t removals_applied = 0;        // REMOVE events that hit a registered, live machine

@@ -82,16 +82,32 @@ Scheduler::Outcome Scheduler::Place(ClusterState& state, JobId job, TimeUs now, 
 std::vector<JobId> Scheduler::RunPass(ClusterState& state, TimeUs now) {
   std::vector<JobId> placed;
   last_reservation_ = 0;
+  escalated_ = false;
   Outcome o = Outcome::PLACED;
   while (auto head = state.PendingHead()) {
     o = Place(state, *head, now, 0, placed);
     if (o != Outcome::PLACED) break;
   }
-  if (o == Outcome::ERROR || opts_.backfill == Backfill::NONE || state.Pending().size() < 2)
-    return placed;
-
-  // The head fits nowhere. Try the jobs behind it, in queue order.
+  // The head (if any) fits nowhere: start its blocked clock if it is a new head.
   const std::deque<JobId>& q = state.Pending();
+  if (o == Outcome::NO_FIT && q.front() != blocked_head_) {
+    blocked_head_ = q.front();
+    blocked_since_ = now;
+  }
+  if (o == Outcome::NO_FIT) head_blocked_max_ = std::max(head_blocked_max_, now - blocked_since_);
+  if (o == Outcome::ERROR || opts_.backfill == Backfill::NONE || q.size() < 2) return placed;
+
+  // The head has waited too long since submission: let every machine drain toward it instead of
+  // backfilling. The queue is FIFO, so the head is the oldest pending job and capping its age
+  // caps everyone's.
+  if (opts_.escalate_after > 0 &&
+      now - state.FindJob(q.front())->submitted >= opts_.escalate_after) {
+    escalated_ = true;
+    ++escalated_passes_;
+    return placed;
+  }
+
+  // Try the jobs behind the head, in queue order.
   const Resources& head_request = state.FindJob(q.front())->spec.request;
   if (opts_.backfill == Backfill::RESERVE) last_reservation_ = Reserve(state.Workers(), head_request);
   size_t n = q.size() - 1;

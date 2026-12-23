@@ -56,7 +56,10 @@ resource "google_container_cluster" "cluster-scheduler" {
   # Empty block = let GKE choose secondary ranges (required for Autopilot VPC-native clusters).
   ip_allocation_policy {}
 
+  # An empty enable_components list is sent as "monitoring off", which Autopilot rejects
+  # ("Autopilot clusters must have monitoring enabled"), so name the system components.
   monitoring_config {
+    enable_components = ["SYSTEM_COMPONENTS"]
     managed_prometheus {
       enabled = true
     }

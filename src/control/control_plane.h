@@ -13,6 +13,7 @@
 #include <mutex>
 #include <optional>
 #include <thread>
+#include <unordered_set>
 #include <vector>
 
 #include "common/histogram.h"
@@ -78,6 +79,16 @@ class ControlPlane {
   // Submit -> first assignment, in seconds, as observed by the real scheduler thread. This
   // includes time spent waiting for capacity; it is NOT pure decision latency.
   const Histogram& scheduling_latency() const { return sched_latency_; }
+  // The SLO histogram: submit -> first assignment, only for jobs that fitted on some ALIVE worker
+  // at submission. Waiting for capacity is excluded, waiting behind a blocked FIFO head is not
+  // (that is a scheduling-policy cost). Measures the scheduler, not how full the cluster is.
+  const Histogram& scheduling_latency_fit() const { return sched_latency_fit_; }
+  // Submit -> first assignment for every job, split by size class (see SizeClass). An SLI with no
+  // target: shows who waits for capacity.
+  enum SizeClass { kSmall = 0, kMedium = 1, kLarge = 2, kNumSizeClasses = 3 };
+  static SizeClass ClassifySize(const Resources& r);
+  static const char* SizeClassName(SizeClass c);
+  const Histogram& queue_wait(SizeClass c) const { return queue_wait_[c]; }
   // Run `fn` with the state locked. Test/diagnostic hook only.
   void WithState(const std::function<void(const ClusterState&)>& fn);
 
@@ -100,6 +111,13 @@ class ControlPlane {
   ClusterState state_;
   Scheduler scheduler_;
   Histogram sched_latency_{Histogram::LatencyBounds()};
+  Histogram sched_latency_fit_{Histogram::LatencyBounds()};
+  Histogram queue_wait_[kNumSizeClasses] = {Histogram{Histogram::LatencyBounds()},
+                                            Histogram{Histogram::LatencyBounds()},
+                                            Histogram{Histogram::LatencyBounds()}};
+  // Jobs that fitted somewhere when submitted and have not been placed yet. Guarded by mu_.
+  // Jobs restored by WAL replay are never in it (they count as "waited").
+  std::unordered_set<JobId> fit_at_submit_;
   std::thread sched_thread_, detector_thread_;
 };
 

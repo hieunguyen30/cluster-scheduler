@@ -1,6 +1,10 @@
 # Running cluster-scheduler on GKE
 
-**Status: written and statically checked only. Nothing here has been applied to Google Cloud.**
+**Status (2026-11-22): applied and run on GKE Autopilot; results in `results/gke_slo.md`.**
+Bugs found on first apply are fixed (see that file). The text below was written before the first
+apply.
+
+**Original status: written and statically checked only.**
 No `gcloud`, `terraform plan/apply`, Cloud Build run or image push has been executed. What HAS been
 verified locally: the container image builds; the same manifests run on a local `kind` cluster
 (chaos-tested); `terraform fmt` + `terraform validate` pass (offline); `kubectl kustomize` renders

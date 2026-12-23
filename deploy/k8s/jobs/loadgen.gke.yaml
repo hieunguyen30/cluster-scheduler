@@ -1,0 +1,30 @@
+# One-shot load generator Job. Edit args (or `kubectl create -f` after sed) per experiment.
+# The result line is the last line of the pod log: `kubectl logs job/cluster-scheduler-loadgen`.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cluster-scheduler-loadgen
+  namespace: cluster-scheduler
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext: {runAsUser: 10001, runAsNonRoot: true}
+      containers:
+        - name: loadgen
+          image: us-central1-docker.pkg.dev/conte-515519/cluster-scheduler/cluster-scheduler:slo2
+          imagePullPolicy: IfNotPresent
+          command: ["csched_loadgen"]
+          args:
+            - --control=cluster-scheduler-control:7000
+            - --seed=1
+            - --jobs=200
+            - --workers=9
+            - --load=0.85
+            - --time-scale=5
+            - --label=best-fit
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}

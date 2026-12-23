@@ -32,6 +32,14 @@ struct SchedulerOptions {
   Backfill backfill = Backfill::NONE;
   // Jobs behind the head examined per pass; 0 = the whole queue.
   size_t backfill_depth = 0;
+  // > 0: while the blocked head has waited this long since SUBMISSION, do not backfill. Every
+  // machine then drains toward the head, as under strict FIFO. Backfill's tail on the trace is
+  // not one head blocked for long (RESERVE keeps that to ~2 min) but large jobs queued behind
+  // other large heads, each of which drains only its one reserved machine; age, not blocked
+  // time, is what catches that. Uses Job::submitted, which is journaled, so the limit survives
+  // a control-plane restart. A job requeued after its machine died keeps its submit time and
+  // so escalates at once. No runtime estimates. 0 = off.
+  TimeUs escalate_after = 0;
   // > 0: place only on workers that heartbeated within this long. A worker that has silently
   // died stops heartbeating, so this keeps new work off it in the seconds before the detector
   // marks it SUSPECT. Must exceed the heartbeat interval plus its jitter, or healthy workers
@@ -55,6 +63,12 @@ class Scheduler {
   const SchedulerOptions& options() const { return opts_; }
   // The worker reserved for the blocked head in the last pass (RESERVE only); 0 if none.
   WorkerId last_reservation() const { return last_reservation_; }
+  // Whether the last pass skipped backfill because the head was older than escalate_after.
+  bool escalated() const { return escalated_; }
+  // Passes that skipped backfill for that reason, over this scheduler's lifetime.
+  uint64_t escalated_passes() const { return escalated_passes_; }
+  // Longest any one head has been seen blocked, over this scheduler's lifetime.
+  TimeUs head_blocked_max() const { return head_blocked_max_; }
 
  private:
   enum class Outcome { PLACED, NO_FIT, ERROR };
@@ -63,6 +77,12 @@ class Scheduler {
   std::unique_ptr<PlacementPolicy> policy_;
   SchedulerOptions opts_;
   WorkerId last_reservation_ = 0;
+  // The head last seen blocked, and since when (for head_blocked_max).
+  JobId blocked_head_ = 0;
+  TimeUs blocked_since_ = 0;
+  bool escalated_ = false;
+  uint64_t escalated_passes_ = 0;
+  TimeUs head_blocked_max_ = 0;
   std::vector<JobId> scratch_;
 };
 

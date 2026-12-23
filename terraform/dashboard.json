@@ -22,8 +22,15 @@
                    "yAxis": {"scale": "LINEAR"}}}}
 ,
     {"xPos": 0, "yPos": 8, "width": 6, "height": 4,
-     "widget": {"title": "Scheduling latency p50 (s)",
-       "xyChart": {"dataSets": [{"timeSeriesQuery": {"prometheusQuery": "histogram_quantile(0.5, sum by (le) (rate(csched_scheduling_latency_seconds_bucket[1m])))"}, "plotType": "LINE"}],
+     "widget": {"title": "SLO: scheduling latency p50 / p99 (s), jobs that fitted at submit; p99 < 0.5 s",
+       "xyChart": {"dataSets": [{"timeSeriesQuery": {"prometheusQuery": "histogram_quantile(0.5, sum by (le) (rate(csched_scheduling_latency_fit_seconds_bucket[1m])))"}, "plotType": "LINE", "legendTemplate": "p50"},
+                                {"timeSeriesQuery": {"prometheusQuery": "histogram_quantile(0.99, sum by (le) (rate(csched_scheduling_latency_fit_seconds_bucket[1m])))"}, "plotType": "LINE", "legendTemplate": "p99"}],
+                   "thresholds": [{"value": 0.5, "label": "SLO 0.5 s"}],
+                   "yAxis": {"scale": "LINEAR"}}}}
+,
+    {"xPos": 0, "yPos": 16, "width": 12, "height": 4,
+     "widget": {"title": "SLI: queue wait p99 by job size (s), all jobs incl. waiting for capacity",
+       "xyChart": {"dataSets": [{"timeSeriesQuery": {"prometheusQuery": "histogram_quantile(0.99, sum by (le, size) (rate(csched_queue_wait_seconds_bucket[1m])))"}, "plotType": "LINE", "legendTemplate": "{{size}}"}],
                    "yAxis": {"scale": "LINEAR"}}}}
 ,
     {"xPos": 6, "yPos": 8, "width": 6, "height": 4,

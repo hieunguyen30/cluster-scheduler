@@ -25,12 +25,18 @@ void Counter(std::ostringstream& o, const char* name, const char* help, uint64_t
     << name << " " << v << "\n";
 }
 
-void Hist(std::ostringstream& o, const char* name, const char* help, const Histogram::Snapshot& s) {
-  o << "# HELP " << name << " " << help << "\n# TYPE " << name << " histogram\n";
+// One histogram series. `labels` is "" or `key="value"`; pass help == nullptr for the second and
+// later series of a labelled family (HELP/TYPE are written once per family).
+void Hist(std::ostringstream& o, const char* name, const char* help, const Histogram::Snapshot& s,
+          const std::string& labels = "") {
+  if (help != nullptr)
+    o << "# HELP " << name << " " << help << "\n# TYPE " << name << " histogram\n";
+  const std::string sep = labels.empty() ? "" : labels + ",";
+  const std::string own = labels.empty() ? "" : "{" + labels + "}";
   for (size_t i = 0; i < s.bounds.size(); ++i)
-    o << name << "_bucket{le=\"" << s.bounds[i] << "\"} " << s.cumulative[i] << "\n";
-  o << name << "_bucket{le=\"+Inf\"} " << s.cumulative.back() << "\n";
-  o << name << "_sum " << s.sum << "\n" << name << "_count " << s.count << "\n";
+    o << name << "_bucket{" << sep << "le=\"" << s.bounds[i] << "\"} " << s.cumulative[i] << "\n";
+  o << name << "_bucket{" << sep << "le=\"+Inf\"} " << s.cumulative.back() << "\n";
+  o << name << "_sum" << own << " " << s.sum << "\n" << name << "_count" << own << " " << s.count << "\n";
 }
 
 }  // namespace
@@ -83,6 +89,17 @@ std::string RenderMetrics(ControlPlane& cp, const Wal* wal) {
   Hist(o, "csched_scheduling_latency_seconds",
        "Submit to first assignment (includes waiting for capacity).",
        cp.scheduling_latency().Take());
+
+  Hist(o, "csched_scheduling_latency_fit_seconds",
+       "SLO: submit to first assignment, only jobs that fitted on an ALIVE worker at submission.",
+       cp.scheduling_latency_fit().Take());
+
+  for (int c = 0; c < ControlPlane::kNumSizeClasses; ++c) {
+    const auto sc = static_cast<ControlPlane::SizeClass>(c);
+    Hist(o, "csched_queue_wait_seconds",
+         c == 0 ? "Submit to first assignment for every job, by size class." : nullptr,
+         cp.queue_wait(sc).Take(), std::string("size=\"") + ControlPlane::SizeClassName(sc) + "\"");
+  }
 
   if (wal != nullptr) {
     Hist(o, "csched_wal_append_latency_seconds", "WAL append latency including fsync.",

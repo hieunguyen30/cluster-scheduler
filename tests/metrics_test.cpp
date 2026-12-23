@@ -78,6 +78,14 @@ TEST(Metrics, ExposesClusterStateAndHistograms) {
   EXPECT_EQ(Sample(out, "csched_jobs_submitted_total"), 5);
   // 4 jobs were placed once; the unplaceable one is not in the latency histogram.
   EXPECT_EQ(Sample(out, "csched_scheduling_latency_seconds_count"), 4);
+  // All 4 placed jobs fitted on w1 when submitted; the 9000m job fits nowhere and is never placed.
+  EXPECT_EQ(Sample(out, "csched_scheduling_latency_fit_seconds_count"), 4);
+  EXPECT_EQ(Sample(out, "csched_queue_wait_seconds_count{size=\"small\"}") +
+                Sample(out, "csched_queue_wait_seconds_count{size=\"medium\"}") +
+                Sample(out, "csched_queue_wait_seconds_count{size=\"large\"}"),
+            4);
+  EXPECT_NE(out.find("csched_queue_wait_seconds_bucket{size=\"large\",le=\"+Inf\"}"),
+            std::string::npos);
   EXPECT_EQ(Sample(out, "csched_scheduling_latency_seconds_bucket{le=\"+Inf\"}"), 4);
   EXPECT_GT(Sample(out, "csched_wal_frames_total"), 0);
   EXPECT_GT(Sample(out, "csched_wal_append_latency_seconds_count"), 0);

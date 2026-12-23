@@ -15,7 +15,7 @@ class Histogram {
   // Latency buckets in seconds: 50 us .. 10 s.
   static std::vector<double> LatencyBounds() {
     return {50e-6, 100e-6, 250e-6, 500e-6, 1e-3, 2.5e-3, 5e-3, 10e-3, 25e-3, 50e-3,
-            100e-3, 250e-3, 500e-3, 1.0, 2.5, 5.0, 10.0};
+            100e-3, 250e-3, 500e-3, 1.0, 2.0, 2.5, 5.0, 10.0};  // 2.0 = scheduling SLO
   }
 
   void Observe(double v) {
